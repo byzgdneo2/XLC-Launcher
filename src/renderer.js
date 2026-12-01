@@ -308,6 +308,7 @@ function moveRailInd() {
   }
 }
 window.addEventListener('resize', moveRailInd);
+window.addEventListener('resize', () => { if (CM_MOUNTED) ensureCommunityWebview(); });
 function gotoPage(name) {
   $$('#railNav .rail-btn').forEach(x => x.classList.toggle('active', x.dataset.page === name));
   moveRailInd();
@@ -342,195 +343,532 @@ function gotoPage(name) {
   if (name.startsWith('plugin-')) ensurePluginWebview(name.slice('plugin-'.length));   /* 插件页面：首次进入才建 webview */
   if (name === 'download') requestAnimationFrame(() => moveTabInd($('#dlTabs'))); // 页面显示后再定位（隐藏时 offsetWidth 为 0）
   if (name === 'settings') refreshUpdatePane();
-  if (name === 'feedback') loadFeedback(false);
-  if (name === 'vote') loadVote(false);
+  if (name === 'community') { loadCommunity(); ensureCommunityWebview(); } else hideCommunityWebview();
 }
 $$('#railNav .rail-btn').forEach(b => {
   /* 没有 data-page 的按钮不是页面入口，各自单独挂事件（目前侧栏全部都有页面） */
   if (!b.dataset.page) return;
+  if (b.id === 'btnCommunity') return;   /* 社区单独绑（见下） */
   b.addEventListener('click', () => gotoPage(b.dataset.page));
 });
-/* 侧边栏「反馈」现在是独立页面（照 PCL CE：说明 → 前往反馈 → 六档折叠列表），
-   不再一点就直接把浏览器甩出去；具体逻辑见下方 loadFeedback()。 */
-
-/* ---------------- 反馈页 ---------------- */
-const FB_ISSUES_URL = 'https://github.com/byzgdneo2/XLC-Launcher/issues';
-const FB_NEW_URL = 'https://github.com/byzgdneo2/XLC-Launcher/issues/new/choose';
-/* 六档顺序与 PCL CE 一致；key 与主进程 src/feedback-core.js 的分档结果一一对应 */
-const FB_GROUPS = [
-  { key: 'processing', name: '正在处理' },
-  { key: 'pending',    name: '等待处理' },
-  { key: 'waiting',    name: '等待' },
-  { key: 'done',       name: '已完成' },
-  { key: 'ignored',    name: '已忽略' },
-  { key: 'duplicate',  name: '重复' }
-];
-let fbData = null;          /* 上一次成功/失败的结果（页面来回切不重复请求） */
-let fbLoading = false;
-function fbAgo(ts) {
-  if (!ts) return '';
-  const d = Math.max(0, Date.now() - ts);
-  const min = Math.floor(d / 60000);
-  if (min < 1) return '刚刚';
-  if (min < 60) return min + ' 分钟前';
-  const h = Math.floor(min / 60);
-  if (h < 24) return h + ' 小时前';
-  const day = Math.floor(h / 24);
-  if (day < 30) return day + ' 天前';
-  return new Date(ts).toLocaleDateString('zh-CN');
+/* 社区：单独绑定。社区页不是普通页面 —— 它在主窗口内容区里内嵌一个 BrowserView
+   （网页版论坛），行为与其他页不同，写在一起更清楚；顺带把 tooltip 改成实际行为，
+   原来写「点击在浏览器打开」，但它其实不跳浏览器。 */
+const btnCommunity = document.getElementById('btnCommunity');
+if (btnCommunity) {
+  btnCommunity.title = '社区（在线论坛 · 启动器内打开）';
+  btnCommunity.addEventListener('click', () => gotoPage('community'));
 }
-function fbItemHtml(it) {
-  const tags = (it.labels || []).map(l => '<i class="fb-tag">' + esc(l) + '</i>').join('');
-  return '<div class="fb-item" data-url="' + esc(it.url) + '" title="' + esc(it.title) + '">' +
-    '<span class="fb-num">#' + (Number(it.n) || 0) + '</span>' +
-    '<span class="fb-title">' + esc(it.title) + '</span>' +
-    (tags ? '<span class="fb-tags">' + tags + '</span>' : '') +
-    '<span class="fb-time">' + esc(fbAgo(it.updatedAt)) + '</span>' +
-    '</div>';
-}
-function fbRender(data) {
-  const host = $('#fbGroups');
+/* ---------------- 社区（论坛 + 问题反馈） ----------------
+ * 侧边栏「社区」：首次进入先注册（邮箱 + 验证码 + 昵称），之后是「论坛 / 问题反馈」两个标签。
+ * 原来的「反馈」（读 GitHub Issues）与「新功能投票」（读 GitHub Discussions）两页已删除，
+ * 问题反馈并进这里的一张表单，提交后直接变成论坛帖子。
+ * 数据全在主进程（community:* 通道），这里只负责渲染与交互。 */
+const CM_SITE = 'https://neo2-pan.app.workbuddy.host/index5.html?sharecode=AN4WYT6D57';
+/* 社区已改用部署好的在线网页：内嵌在主窗口内容区（不开浏览器、不弹独立窗口），沿用网页上的登录态与帖子；下面的本地论坛实现保留给测试与旧链接 */
+const COMMUNITY_WEB_URL = 'https://xlc-community.app.workbuddy.host/?sharecode=K5EOSJ4H3Y';
+/* 社区 = 已部署的在线网页，用 BrowserView 嵌在主窗口内容区：不跳浏览器、不弹窗口。
+   视口交给主进程按容器真实尺寸 setBounds，不用 webview（guest 会卡在默认 150px 高）。 */
+let CM_MOUNTED = false;
+function ensureCommunityWebview() {
+  const host = $('#cmWebWrap');
   if (!host) return;
-  const sub = $('#fbSub');
-  if (!data || !data.ok) {
-    const msg = (data && data.error) ? data.error : '暂时取不到反馈列表';
-    host.innerHTML = '<div class="fb-fail">' + esc(msg) + '</div>';
-    if (sub) sub.textContent = '暂时连不上 GitHub · 可以点上面的按钮直接看网页';
+  const r = host.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  window.lmc.communityMount({ x: r.left, y: r.top, width: r.width, height: r.height }).then((ok) => {
+    CM_MOUNTED = !!ok;
+    const tip = $('#cmWebLoading');
+    if (ok && tip && tip.parentNode) tip.remove();
+  }).catch(() => {});
+}
+function hideCommunityWebview() {
+  if (!CM_MOUNTED) return;
+  CM_MOUNTED = false;
+  window.lmc.communityHide().catch(() => {});
+}
+const CM = {
+  account: null,
+  meta: { cats: [], types: [], subcats: [] },   /* 分类表由主进程下发，避免两边各写一份 */
+  tab: 'forum',
+  loaded: false,
+  loading: false,
+  data: null,
+  q: '',
+  cat: 'all',
+  sort: 'active',
+  featured: false,
+  fb: { type: 'bug', subcat: 'other' }
+};
+
+/* 头像：没有皮肤就用昵称首字 + 由昵称算出的色相，同一昵称永远同一个颜色 */
+function cmHue(nick) {
+  let h = 0;
+  const s = String(nick || '?');
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
+  return h;
+}
+function cmAvatar(nick, cls) {
+  const s = String(nick || '?');
+  return '<span class="cm-av ' + (cls || '') + '" style="background:hsl(' + cmHue(s) + ',44%,40%)"' +
+    ' title="' + esc(s) + '">' + esc(s.slice(0, 1).toUpperCase()) + '</span>';
+}
+function cmRoleBadge(role) {
+  return role === 'admin' ? '<span class="cm-badge admin">管理</span>' : '';
+}
+
+function cmCardHtml(it) {
+  const tags =
+    (it.pinned ? '<span class="cm-tag pin">置顶</span>' : '') +
+    (it.featured ? '<span class="cm-tag feat">精华</span>' : '') +
+    (it.locked ? '<span class="cm-tag lock">已关闭</span>' : '');
+  return '<div class="cm-card" data-id="' + esc(it.id) + '">' +
+    '<div class="cm-card-top">' + tags +
+      '<span class="cm-cat">[' + esc(it.catName || '其他') + ']</span>' +
+      '<span class="cm-card-t">' + esc(it.title) + '</span>' +
+    '</div>' +
+    (it.excerpt ? '<div class="cm-card-x">' + esc(it.excerpt) + '</div>' : '') +
+    '<div class="cm-card-foot">' + cmAvatar(it.author.nick, 'sm') +
+      '<span class="cm-nick">' + esc(it.author.nick) + '</span>' + cmRoleBadge(it.author.role) +
+      '<span class="cm-dot">·</span><span>' + esc(it.ago) + '</span>' +
+      '<span class="cm-card-meta">' +
+        '<span>回复 ' + it.replies + '</span>' +
+        '<span>赞 ' + it.likes + '</span>' +
+        '<span>浏览 ' + it.views + '</span>' +
+      '</span>' +
+    '</div>' +
+  '</div>';
+}
+
+function cmRenderStats(s) {
+  const st = s || {};
+  const set = (id, v) => { const e = $(id); if (e) e.textContent = String(v || 0); };
+  set('#cmStatPosts', st.posts);
+  set('#cmStatReplies', st.replies);
+  set('#cmStatToday', st.today);
+  set('#cmStatUsers', st.users);
+}
+
+function cmRenderActive(list) {
+  const host = $('#cmAvatars');
+  if (!host) return;
+  const arr = Array.isArray(list) ? list : [];
+  host.innerHTML = arr.length
+    ? arr.slice(0, 8).map(u => cmAvatar(u.nick)).join('')
+    : '<span class="cm-hint">还没有人发帖</span>';
+  CM.active = arr;
+}
+
+function cmRenderList(items, total) {
+  const host = $('#cmList');
+  if (!host) return;
+  if (!items || !items.length) {
+    host.innerHTML = '<div class="cm-empty"><b>' + (CM.q ? '没有匹配的帖子' : '这里还没有帖子') + '</b>' +
+      (CM.q ? '换个关键词，或把分类切回「全部」试试' : '点右上角「发帖」，或者去「问题反馈」提一个') + '</div>';
     return;
   }
-  const groups = data.groups || {};
-  host.innerHTML = FB_GROUPS.map(g => {
-    const items = Array.isArray(groups[g.key]) ? groups[g.key] : [];
-    return '<details class="fb-group"' + (items.length ? '' : ' data-empty="1"') + '>' +
-      '<summary><span class="fb-gname">' + g.name + '</span>' +
-      '<span class="fb-gcount' + (items.length ? '' : ' zero') + '">' + items.length + '</span>' +
-      '<svg class="ic fb-chev"><use href="#i-chev-d"/></svg></summary>' +
-      '<div class="fb-list">' + (items.length
-        ? items.map(fbItemHtml).join('')
-        : '<div class="fb-empty">暂无</div>') + '</div>' +
-      '</details>';
-  }).join('');
-  /* 整块 innerHTML 重绘后旧元素脱离文档，必须重新取一遍再挂事件 */
-  $$('#fbGroups .fb-item').forEach(el => {
-    el.addEventListener('click', () => {
-      const u = el.dataset.url;
-      if (u) window.lmc.openUrl(u).catch(() => {});
-    });
-  });
-  if (sub) {
-    const t = data.fetchedAt ? new Date(data.fetchedAt).toLocaleTimeString('zh-CN', { hour12: false }) : '';
-    /* 翻页拉取后 total 是「实际取到的条数」；还有更多没取时明说是最近 N 条，
-       不再让用户以为这就是仓库全部（审计 F7） */
-    sub.textContent = (data.truncated ? '已加载最近 ' : '共 ') + (Number(data.total) || 0) + ' 条' +
-      (data.truncated ? '（更早的请点「在 GitHub 查看全部」）' : '') + ' · ' + t + ' 取回' +
-      (data.cached ? '（缓存）' : '') + ' · 来源 GitHub Issues';
-  }
+  host.innerHTML = items.map(cmCardHtml).join('') +
+    (total > items.length ? '<div class="cm-hint">共 ' + total + ' 条，先显示最近的 ' + items.length + ' 条</div>' : '');
 }
-async function loadFeedback(force) {
-  const host = $('#fbGroups');
-  if (!host) return;
-  if (!force && fbData && fbData.ok && (Date.now() - (fbData._at || 0) < 5 * 60 * 1000)) { fbRender(fbData); return; }
-  /* 失败的结论也留 1 分钟：GitHub 连不上时反复切页，不该每次都去重试一遍（每次要等 12 秒超时） */
-  if (!force && fbData && !fbData.ok && (Date.now() - (fbData._at || 0) < 60 * 1000)) { fbRender(fbData); return; }
-  if (fbLoading) return;
-  fbLoading = true;
-  const btn = $('#fbRefresh');
-  if (btn) btn.disabled = true;
-  if (!fbData) host.innerHTML = '<div class="empty-sm">正在从 GitHub 取反馈列表…</div>';
-  let d;
-  try { d = await window.lmc.feedbackList({ force: !!force }); }
-  catch (e) { d = { ok: false, error: '取不到反馈列表：' + ((e && e.message) ? e.message : String(e)) }; }
-  d = d || { ok: false, error: '取不到反馈列表' };
-  d._at = Date.now();
-  fbData = d;
-  fbLoading = false;
-  if (btn) btn.disabled = false;
-  fbRender(d);
-}
-$('#fbGo').addEventListener('click', () => { window.lmc.openUrl(FB_NEW_URL).catch(() => {}); });
-$('#fbAll').addEventListener('click', () => { window.lmc.openUrl(FB_ISSUES_URL).catch(() => {}); });
-$('#fbRefresh').addEventListener('click', () => loadFeedback(true));
 
-/* ---------------- 新功能投票页 ----------------
- * 列表来自 GitHub Discussions；投票本体在网页里（要登录 GitHub），所以每条都是跳转。 */
-const VOTE_URL = 'https://github.com/byzgdneo2/XLC-Launcher/discussions';
-let voteData = null;        /* 上一次成功/失败的结果（页面来回切不重复请求） */
-let voteLoading = false;
-function voteAgo(ts) {
-  if (!ts) return '';
-  const d = Math.max(0, Date.now() - ts);
-  const min = Math.floor(d / 60000);
-  if (min < 1) return '刚刚';
-  if (min < 60) return min + ' 分钟前';
-  const h = Math.floor(min / 60);
-  if (h < 24) return h + ' 小时前';
-  const day = Math.floor(h / 24);
-  if (day < 30) return day + ' 天前';
-  return new Date(ts).toLocaleDateString('zh-CN');
-}
-function voteItemHtml(it) {
-  const cat = it.catName ? '<i class="vt-cat">' + esc((it.catEmoji || '') + ' ' + it.catName) + '</i>' : '';
-  const open = it.isPoll ? '<i class="vt-open">投票中</i>' : '';
-  return '<div class="vt-item" data-url="' + esc(it.url) + '" title="' + esc(it.title) + '">' +
-    '<span class="vt-num">#' + (Number(it.n) || 0) + '</span>' +
-    '<span class="vt-title">' + esc(it.title) + '</span>' +
-    open +
-    cat +
-    '<span class="vt-meta">' + esc(voteAgo(it.createdAt)) + '</span>' +
-    '</div>';
-}
-function voteRender(data) {
-  const host = $('#voteList');
-  if (!host) return;
-  const sub = $('#voteSub');
-  if (!data || !data.ok) {
-    const msg = (data && data.error) ? data.error : '暂时取不到投票列表';
-    host.innerHTML = '<div class="fb-fail">' + esc(msg) + '</div>';
-    if (sub) sub.textContent = '暂时连不上 GitHub · 可以点上面的按钮直接看网页';
+async function cmFetch(skeleton) {
+  if (CM.loading) return;
+  CM.loading = true;
+  const host = $('#cmList');
+  if (skeleton && host) host.innerHTML = '<div class="cm-empty">正在读取…</div>';
+  let r;
+  try {
+    r = await window.lmc.communityList({ q: CM.q, cat: CM.cat, sort: CM.sort, featuredOnly: CM.featured });
+  } catch (e) { r = { ok: false, error: (e && e.message) || String(e) }; }
+  CM.loading = false;
+  if (!r || !r.ok) {
+    if (host) host.innerHTML = '<div class="cm-empty"><b>读取失败</b>' + esc((r && r.error) || '未知错误') + '</div>';
     return;
   }
-  const items = Array.isArray(data.items) ? data.items : [];
-  host.innerHTML = items.length
-    ? items.map(voteItemHtml).join('')
-    : '<div class="vt-empty">讨论区还没有投票帖 —— 点「去投票」开第一票。</div>';
-  /* 整块 innerHTML 重绘后旧元素脱离文档，必须重新取一遍再挂事件 */
-  $$('#voteList .vt-item').forEach(el => {
-    el.addEventListener('click', () => {
-      const u = el.dataset.url;
-      if (u) window.lmc.openUrl(u).catch(() => {});
-    });
-  });
-  if (sub) {
-    const t = data.fetchedAt ? new Date(data.fetchedAt).toLocaleTimeString('zh-CN', { hour12: false }) : '';
-    const head = data.polls > 0 ? ('投票进行中 ' + data.polls + ' 个 · ') : '';
-    sub.textContent = head + '共 ' + (Number(data.total) || 0) + ' 条讨论 · ' + t + ' 取回' +
-      (data.cached ? '（缓存）' : '') + ' · 来源 GitHub Discussions';
-  }
+  CM.data = r;
+  CM.loaded = true;
+  cmRenderStats(r.stats);
+  cmRenderActive(r.active);
+  cmRenderList(r.items, r.total);
 }
-async function loadVote(force) {
-  const host = $('#voteList');
+
+function cmRenderMe() {
+  const host = $('#cmMe');
   if (!host) return;
-  if (!force && voteData && voteData.ok && (Date.now() - (voteData._at || 0) < 5 * 60 * 1000)) { voteRender(voteData); return; }
-  /* 失败的结论也留 1 分钟：GitHub 连不上时反复切页，不该每次都去重试一遍（每次要等 12 秒超时） */
-  if (!force && voteData && !voteData.ok && (Date.now() - (voteData._at || 0) < 60 * 1000)) { voteRender(voteData); return; }
-  if (voteLoading) return;
-  voteLoading = true;
-  const btn = $('#voteRefresh');
-  if (btn) btn.disabled = true;
-  if (!voteData) host.innerHTML = '<div class="empty-sm">正在从 GitHub 取投票列表…</div>';
-  let d;
-  try { d = await window.lmc.voteList({ force: !!force }); }
-  catch (e) { d = { ok: false, error: '取不到投票列表：' + ((e && e.message) ? e.message : String(e)) }; }
-  d = d || { ok: false, error: '取不到投票列表' };
-  d._at = Date.now();
-  voteData = d;
-  voteLoading = false;
-  if (btn) btn.disabled = false;
-  voteRender(d);
+  host.innerHTML = CM.account
+    ? cmAvatar(CM.account.nick, 'sm') + '<span>' + esc(CM.account.nick) + '</span>' +
+      '<button class="cm-out" id="cmOut">退出</button>'
+    : '';
+  const out = $('#cmOut');
+  if (out) out.addEventListener('click', async () => {
+    if (!(await askConfirm('退出后帖子还在，但这台机器上的登录状态会被清掉。继续退出？'))) return;
+    await window.lmc.communityLogout();
+    CM.account = null;
+    CM.loaded = false;
+    CM.data = null;
+    loadCommunity();
+  });
 }
-$('#voteGo').addEventListener('click', () => { window.lmc.openUrl(VOTE_URL).catch(() => {}); });
-$('#voteAll').addEventListener('click', () => { window.lmc.openUrl(VOTE_URL).catch(() => {}); });
-$('#voteRefresh').addEventListener('click', () => loadVote(true));
+
+/* 分类下拉的选项来自主进程下发的 meta（第一次 loadCommunity 才拿得到），所以单独填一次 */
+function cmFillCats() {
+  const cat = $('#cmCat');
+  if (!cat) return;
+  const cur = CM.cat;
+  cat.innerHTML = '<option value="all">全部分类</option>' +
+    (CM.meta.cats || []).map(c => '<option value="' + esc(c.key) + '">' + esc(c.name) + '</option>').join('');
+  cat.value = (CM.meta.cats || []).some(c => c.key === cur) ? cur : 'all';
+}
+
+function cmSetTab(tab) {
+  CM.tab = tab === 'feedback' ? 'feedback' : 'forum';
+  $$('#cmTabs .cm-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === CM.tab));
+  const f = $('#cmForum'), g = $('#cmFb');
+  if (f) f.style.display = CM.tab === 'forum' ? '' : 'none';
+  if (g) g.style.display = CM.tab === 'feedback' ? '' : 'none';
+  const t = $('#cmTitle'), s = $('#cmSub'), n = $('#cmNew');
+  if (t) t.textContent = CM.tab === 'forum' ? '社区' : '问题反馈';
+  if (s) {
+    s.textContent = CM.tab === 'forum'
+      ? '玩家反馈与交流：Bug 报告 · 功能建议 · 使用问题 · 闲聊灌水'
+      : '启动失败、下载卡住、功能建议都可以提在这里 · 提交后直接进论坛';
+  }
+  if (n) n.style.display = CM.tab === 'forum' ? '' : 'none';
+}
+
+async function loadCommunity() {
+  const gate = $('#cmGate'), main = $('#cmMain');
+  if (!gate || !main) return;
+  let st;
+  try { st = await window.lmc.communityState(); } catch (e) { st = { ok: false }; }
+  if (st && st.meta) CM.meta = st.meta;
+  CM.account = (st && st.account) || null;
+  cmFillCats();
+  cmRenderFbOptions();
+  if (!CM.account) {
+    gate.style.display = 'flex';
+    main.style.display = 'none';
+    return;
+  }
+  gate.style.display = 'none';
+  main.style.display = 'block';
+  cmRenderMe();
+  cmSetTab(CM.tab);
+  if (!CM.loaded) await cmFetch(true);
+}
+
+/* ---- 注册 ---- */
+function cmBindGate() {
+  const send = $('#cmSendCode');
+  if (!send) return;
+  send.addEventListener('click', async () => {
+    const email = $('#cmEmail').value.trim();
+    if (!email) { toast('先填邮箱', 'warn'); $('#cmEmail').focus(); return; }
+    send.disabled = true;
+    let r;
+    try { r = await window.lmc.communitySendCode({ email }); } catch (e) { r = { ok: false, error: e.message }; }
+    if (!r || !r.ok) {
+      send.disabled = false;
+      toast((r && r.error) || '发送失败', 'warn');
+      return;
+    }
+    const demo = $('#cmDemo');
+    if (demo) {
+      demo.style.display = 'block';
+      /* 演示模式：后端还没接邮件服务，验证码由本机生成后直接显示在这里。
+         接上服务端后 send-code 不再返回 code，这块自然会消失。 */
+      demo.innerHTML = r.demo
+        ? '演示模式（还没接邮件服务）：本次验证码 <b>' + esc(r.code) + '</b>，10 分钟内有效'
+        : '验证码已发到你的邮箱，10 分钟内有效';
+    }
+    toast('验证码已生成', 'ok');
+    let n = 60;
+    const tick = setInterval(() => {
+      n--;
+      send.textContent = n > 0 ? n + ' 秒后重发' : '发送验证码';
+      if (n <= 0) { clearInterval(tick); send.disabled = false; }
+    }, 1000);
+  });
+
+  const join = $('#cmJoin');
+  join.addEventListener('click', async () => {
+    const email = $('#cmEmail').value.trim();
+    const code = $('#cmCode').value.trim();
+    const nick = $('#cmNick').value.trim();
+    join.disabled = true;
+    let r;
+    try { r = await window.lmc.communityRegister({ email, code, nick }); }
+    catch (e) { r = { ok: false, error: e.message }; }
+    join.disabled = false;
+    if (!r || !r.ok) { toast((r && r.error) || '注册失败', 'warn'); return; }
+    CM.account = r.account;
+    CM.loaded = false;
+    toast('注册成功，欢迎加入', 'ok');
+    await loadCommunity();
+  });
+}
+
+/* ---- 问题反馈表单 ---- */
+function cmRenderFbOptions() {
+  const types = $('#fbTypes'), subs = $('#fbSubcats');
+  if (!types || !subs) return;
+  const pick = (list, cur, key) => list.map(o =>
+    '<button type="button" class="cm-opt' + (o.key === cur ? ' on' : '') + '" data-k="' + esc(o.key) + '">' +
+      '<svg class="ic"><use href="' + esc(o.icon || '#i-feedback') + '"/></svg>' +
+      '<b>' + esc(o.name) + '</b><span>' + esc(o.desc || '') + '</span>' +
+    '</button>').join('');
+  types.innerHTML = pick(CM.meta.types || [], CM.fb.type);
+  subs.innerHTML = pick(CM.meta.subcats || [], CM.fb.subcat);
+  types.onclick = (e) => {
+    const b = e.target.closest('.cm-opt');
+    if (!b) return;
+    CM.fb.type = b.dataset.k;
+    cmRenderFbOptions();
+  };
+  subs.onclick = (e) => {
+    const b = e.target.closest('.cm-opt');
+    if (!b) return;
+    CM.fb.subcat = b.dataset.k;
+    cmRenderFbOptions();
+  };
+}
+
+async function cmSubmitFeedback(btn) {
+  const title = ($('#fbTitle').value || '').trim();
+  const body = ($('#fbBody').value || '').trim();
+  if (title.length < 4) { toast('标题至少 4 个字', 'warn'); $('#fbTitle').focus(); return; }
+  if (!body) { toast('详细描述还没写', 'warn'); $('#fbBody').focus(); return; }
+  const t = (CM.meta.types || []).find(x => x.key === CM.fb.type) || {};
+  btn.disabled = true;
+  let r;
+  try {
+    r = await window.lmc.communityCreate({
+      cat: t.cat || 'bug', type: CM.fb.type, subcat: CM.fb.subcat, title, body, fromFeedback: true
+    });
+  } catch (e) { r = { ok: false, error: e.message }; }
+  btn.disabled = false;
+  if (!r || !r.ok) { toast((r && r.error) || '提交失败', 'error'); return; }
+  $('#fbTitle').value = '';
+  $('#fbBody').value = '';
+  CM.loaded = false;
+  cmSetTab('forum');
+  await cmFetch(true);
+  toast(r.issueUrl ? '反馈已提交，GitHub 议题已创建' : '反馈已提交，已在论坛里', 'ok');
+  if (r.id) openCmPost(r.id);
+}
+
+/* ---- 发帖 ---- */
+function openCmCompose() {
+  const box = $('#modalBox');
+  if (!box) return;
+  box.className = 'modal cm-compose';
+  box.innerHTML =
+    '<div class="cm-compose-h"><h2>发帖</h2>' +
+      '<button class="cm-compose-x" id="cmComposeX" title="关闭"><svg class="ic"><use href="#i-x"/></svg></button></div>' +
+    '<label class="cm-lb">分类</label>' +
+    '<select class="cm-catsel" id="cmComposeCat">' +
+      (CM.meta.cats || []).map(c => '<option value="' + esc(c.key) + '">' + esc(c.name) + '</option>').join('') +
+    '</select>' +
+    '<label class="cm-lb">标题 <i>*</i></label>' +
+    '<input id="cmComposeTitle" type="text" maxlength="60" placeholder="一句话说清楚">' +
+    '<label class="cm-lb">正文 <i>*</i></label>' +
+    '<textarea id="cmComposeBody" rows="9" maxlength="8000" placeholder="支持 Markdown：**粗体**、`代码`、- 列表"></textarea>' +
+    '<div class="cm-compose-foot"><span class="cm-hint">发出去后所有人都能看到</span>' +
+      '<button class="btn ghost" id="cmComposeCancel">取消</button>' +
+      '<button class="btn primary" id="cmComposeSend">发布</button></div>';
+  openModal();
+  const close = () => closeModal();
+  $('#cmComposeX').addEventListener('click', close);
+  $('#cmComposeCancel').addEventListener('click', close);
+  $('#cmComposeSend').addEventListener('click', async () => {
+    const btn = $('#cmComposeSend');
+    btn.disabled = true;
+    let r;
+    try {
+      r = await window.lmc.communityCreate({
+        cat: $('#cmComposeCat').value,
+        title: ($('#cmComposeTitle').value || '').trim(),
+        body: ($('#cmComposeBody').value || '').trim()
+      });
+    } catch (e) { r = { ok: false, error: e.message }; }
+    btn.disabled = false;
+    if (!r || !r.ok) { toast((r && r.error) || '发布失败', 'warn'); return; }
+    closeModal();
+    CM.loaded = false;
+    await cmFetch(true);
+    toast('已发布', 'ok');
+    if (r.id) openCmPost(r.id);
+  });
+  setTimeout(() => { const t = $('#cmComposeTitle'); if (t) t.focus(); }, 60);
+}
+
+/* ---- 帖子详情（整页） ---- */
+function cmReplyHtml(r) {
+  return '<div class="cm-reply">' +
+    '<div class="cm-reply-h">' + cmAvatar(r.nick, 'sm') + '<span class="cm-nick">' + esc(r.nick) + '</span>' +
+      '<span class="cm-dot">·</span><span>' + esc(r.ago) + '</span>' +
+      '<span class="cm-floor">#' + r.floor + '</span>' +
+    '</div>' +
+    '<div class="cm-reply-b">' + esc(r.body) + '</div>' +
+  '</div>';
+}
+
+function cmRenderPost(p) {
+  const body = $('#cmPostBody');
+  $('#cmPostTitle').textContent = p.title;
+  $('#cmPostSub').textContent = '[' + p.catName + '] · ' + p.author.nick + ' · ' + p.ago +
+    (p.subcatName ? ' · ' + p.subcatName : '');
+  body.innerHTML =
+    '<div class="cm-post">' +
+      '<h1>' + esc(p.title) + '</h1>' +
+      '<div class="cm-post-meta">' + cmAvatar(p.author.nick, 'sm') +
+        '<span class="cm-nick">' + esc(p.author.nick) + '</span>' + cmRoleBadge(p.author.role) +
+        '<span class="cm-dot">·</span><span>' + esc(p.ago) + '</span>' +
+        (p.typeName ? '<span class="cm-tag feat">' + esc(p.typeName) + '</span>' : '') +
+        (p.pinned ? '<span class="cm-tag pin">置顶</span>' : '') +
+        (p.featured ? '<span class="cm-tag feat">精华</span>' : '') +
+      '</div>' +
+      '<div class="cm-post-body md-html cm-md">' + p.bodyHtml + '</div>' +
+      '<div class="cm-post-acts">' +
+        '<button class="btn ghost" id="cmLike">' + (p.liked ? '已赞 ' : '赞 ') + p.likes + '</button>' +
+        (p.mine ? '<button class="btn ghost" id="cmDelPost">删除帖子</button>' : '') +
+        (p.issueUrl ? '<button class="btn ghost cm-gh-link" data-gh="' + esc(p.issueUrl) + '" title="在浏览器打开 GitHub 议题">GitHub 议题 ↗</button>' : '') +
+        '<span class="cm-hint">' + p.views + ' 次浏览 · ' + p.replies.length + ' 条回复</span>' +
+      '</div>' +
+    '</div>' +
+    '<div class="cm-replies">' +
+      (p.replies.length ? p.replies.map(cmReplyHtml).join('') : '<div class="cm-empty"><b>还没有回复</b>来说两句</div>') +
+    '</div>' +
+    '<div class="cm-reply-box">' +
+      '<textarea id="cmReplyBody" maxlength="3000" placeholder="回复…（纯文本）"></textarea>' +
+      '<div class="cm-reply-foot"><span class="cm-hint">回复会显示在帖子下面</span>' +
+        '<button class="btn primary" id="cmReplySend">回复</button></div>' +
+    '</div>';
+
+  const gh = body.querySelector('.cm-gh-link');
+  if (gh) gh.addEventListener('click', () => {
+    try { window.lmc.openUrl(gh.dataset.gh); } catch (_) {}
+  });
+
+  const like = $('#cmLike');
+  if (like) like.addEventListener('click', async () => {
+    like.disabled = true;
+    let r;
+    try { r = await window.lmc.communityLike({ id: p.id }); } catch (e) { r = { ok: false, error: e.message }; }
+    like.disabled = false;
+    if (!r || !r.ok) { toast((r && r.error) || '操作失败', 'warn'); return; }
+    like.textContent = (r.liked ? '已赞 ' : '赞 ') + r.likes;
+  });
+
+  const del = $('#cmDelPost');
+  if (del) del.addEventListener('click', async () => {
+    if (!(await askConfirm('删除后帖子和它的回复都不再显示（本机仍保留记录）。确定删除？'))) return;
+    const r = await window.lmc.communityDelete({ id: p.id });
+    if (!r || !r.ok) { toast((r && r.error) || '删除失败', 'warn'); return; }
+    closeCmPost();
+    CM.loaded = false;
+    await cmFetch(true);
+    toast('帖子已删除', 'ok');
+  });
+
+  const send = $('#cmReplySend');
+  if (send) send.addEventListener('click', async () => {
+    const txt = ($('#cmReplyBody').value || '').trim();
+    if (!txt) { toast('回复不能为空', 'warn'); return; }
+    send.disabled = true;
+    let r;
+    try { r = await window.lmc.communityReply({ id: p.id, body: txt }); } catch (e) { r = { ok: false, error: e.message }; }
+    send.disabled = false;
+    if (!r || !r.ok) { toast((r && r.error) || '回复失败', 'warn'); return; }
+    $('#cmReplyBody').value = '';
+    openCmPost(p.id, true);
+    CM.loaded = false;
+    cmFetch(false);
+  });
+}
+
+async function openCmPost(id, keepScroll) {
+  const page = $('#cmPostPage');
+  if (!page) return;
+  const body = $('#cmPostBody');
+  page.style.display = 'flex';
+  if (!keepScroll) body.scrollTop = 0;
+  body.innerHTML = '<div class="cm-empty">正在读取…</div>';
+  let r;
+  try { r = await window.lmc.communityDetail({ id }); } catch (e) { r = { ok: false, error: e.message }; }
+  if (!r || !r.ok) {
+    body.innerHTML = '<div class="cm-empty"><b>打不开这个帖子</b>' + esc((r && r.error) || '未知错误') + '</div>';
+    return;
+  }
+  cmRenderPost(r.post);
+}
+
+function closeCmPost() {
+  const page = $('#cmPostPage');
+  if (page) page.style.display = 'none';
+}
+
+/* ---- 绑定 ---- */
+function cmBind() {
+  cmBindGate();
+  const tabs = $('#cmTabs');
+  if (tabs) tabs.addEventListener('click', (e) => {
+    const b = e.target.closest('.cm-tab');
+    if (b) cmSetTab(b.dataset.tab);
+  });
+  const seg = $('#cmSeg');
+  if (seg) seg.addEventListener('click', (e) => {
+    const b = e.target.closest('.cm-seg-b');
+    if (!b) return;
+    CM.featured = b.dataset.feat === '1';
+    $$('#cmSeg .cm-seg-b').forEach(x => x.classList.toggle('active', x === b));
+    cmFetch(true);
+  });
+  const cat = $('#cmCat');
+  if (cat) cat.addEventListener('change', () => { CM.cat = cat.value; cmFetch(true); });
+  const q = $('#cmQ');
+  const doSearch = () => { CM.q = (q.value || '').trim(); cmFetch(true); };
+  if (q) q.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
+  const sb = $('#cmSearchBtn');
+  if (sb) sb.addEventListener('click', doSearch);
+  const sort = $('#cmSort');
+  if (sort) sort.addEventListener('change', () => { CM.sort = sort.value; cmFetch(true); });
+
+  const newBtn = $('#cmNew');
+  if (newBtn) newBtn.addEventListener('click', openCmCompose);
+  const site = $('#cmSite');
+  if (site) site.addEventListener('click', () => { window.lmc.openUrl(CM_SITE).catch(() => {}); });
+  const cmReload = $('#cmWebReload');
+  if (cmReload) cmReload.addEventListener('click', () => {
+    const tip = $('#cmWebLoading');
+    if (tip) { tip.style.display = 'grid'; tip.textContent = '正在加载社区…'; }
+    window.lmc.communityReload().catch(() => {});
+  });
+
+  const list = $('#cmList');
+  if (list) list.addEventListener('click', (e) => {
+    const card = e.target.closest('.cm-card');
+    if (card) openCmPost(Number(card.dataset.id));
+  });
+
+  const all = $('#cmAllUsers');
+  if (all) all.addEventListener('click', () => {
+    const arr = CM.active || [];
+    toast(arr.length ? '成员：' + arr.map(u => u.nick).join('、') : '还没有成员', 'ok');
+  });
+
+  const back = $('#cmPostBack'), close = $('#cmPostClose');
+  if (back) back.addEventListener('click', closeCmPost);
+  if (close) close.addEventListener('click', closeCmPost);
+
+  const submit = $('#fbSubmit');
+  if (submit) submit.addEventListener('click', () => cmSubmitFeedback(submit));
+  const reset = $('#fbReset');
+  if (reset) reset.addEventListener('click', () => {
+    $('#fbTitle').value = '';
+    $('#fbBody').value = '';
+  });
+}
+cmBind();
 
 /* ---------------- 窗口控制 ---------------- */
 $('#btnMin').addEventListener('click', () => window.lmc.win.minimize());
@@ -4055,7 +4393,7 @@ $('#btnInstRefresh').addEventListener('click', async () => { await scanDir(); re
 
 /* ---------------- 游戏设置 ---------------- */
 /* 子页一览：新增 pane 只改这里 + index.html，避免「漏一个导致两页叠着显示」（曾踩过） */
-const GS_PANES = { basic: 'gsBasic', mods: 'gsMods', rp: 'gsRp', sp: 'gsSp', ver: 'gsVer', modify: 'gsModify' };
+const GS_PANES = { basic: 'gsBasic', mods: 'gsMods', rp: 'gsRp', sp: 'gsSp', ver: 'gsVer', modify: 'gsModify', worlds: 'gsWorlds' };
 function gsShowPane(g) {
   Object.keys(GS_PANES).forEach(k => {
     const el = $('#' + GS_PANES[k]);
@@ -4076,6 +4414,7 @@ $$('#gsTabs .tab').forEach(t => t.addEventListener('click', () => {
   if (g === 'basic') loadLoaderCard();   /* 加载器卡在基础设置里，跟着那里选的「默认启动实例」 */
   if (g === 'ver') syncExportBtn();
   if (g === 'modify') loadModifyPage();
+  if (g === 'worlds') loadWorlds();
 }));
 /* ---------------- 模组加载器（基础设置里：HMCL 式更改 / 卸载） + 导出整合包（独立 tab：PCL 式勾选导出） ----------------
    两者操作的是**同一个实例**：基础设置里的「默认启动实例」。
@@ -5342,6 +5681,112 @@ Object.keys(RES_UI).forEach(key => {
   $(c.batchDel).addEventListener('click', () => resDelete(key));
   $(c.batchClear).addEventListener('click', () => { st.sel.clear(); resRender(key); });
   $(c.batchUpd).addEventListener('click', () => resDoUpdate(key, [...st.sel].filter(nm => st.updates[nm])));
+});
+
+/* ---------------- 世界（实例存档 + BlueMap 3D 预览） ----------------
+   列表只扫这个实例真正会读到的那份 saves（主进程按隔离判定给目录），
+   缩略图复用「存档管理」的区块平面图，只是灰显 + 盖一句「点击后预览世界」。
+   点一下交给主进程：准备渲染器 → 渲染 → 起本地服务器 → 开独立窗口。 */
+let WORLD_BUSY = false;
+function wbProgress(title, percent, tip) {
+  const h = $('#worldPhase'), bar = $('#worldBar'), t = $('#worldTip');
+  if (h) h.textContent = title;
+  if (bar) bar.style.width = Math.max(0, Math.min(100, Number(percent) || 0)) + '%';
+  if (t && tip) t.textContent = tip;
+}
+async function loadWorlds() {
+  const box = $('#gsWorldList');
+  const tgt = $('#gsWorldTarget');
+  if (!box) return;
+  const inst = ($('#gsDefaultVer') && $('#gsDefaultVer').value) || '';
+  if (!inst) {
+    if (tgt) tgt.textContent = '目标实例：未选择';
+    box.innerHTML = '<div class="empty-sm">先到「基础设置」选一个「默认启动实例」</div>';
+    return;
+  }
+  if (tgt) tgt.innerHTML = '目标实例：<b>' + esc(inst) + '</b>';
+  box.innerHTML = '<div class="empty-sm">扫描存档中…</div>';
+  let r = null;
+  try { r = await window.lmc.worldsList({ instance: inst }); } catch (e) { r = { ok: false, error: e.message }; }
+  if (!r || !r.ok) { box.innerHTML = '<div class="empty-sm">扫描失败：' + esc((r && r.error) || '') + '</div>'; return; }
+  const list = r.worlds || [];
+  if (!list.length) {
+    box.innerHTML = '<div class="empty-sm">这个实例还没有存档<br><span style="font-size:11px">进游戏创建一个世界后就会出现在这里</span></div>';
+    return;
+  }
+  box.innerHTML = '';
+  list.forEach((w) => {
+    const card = el('div', 'wb-card',
+      '<div class="wb-thumb">' +
+        (w.icon ? '<img src="' + w.icon + '" alt="">' : '<div class="wb-ph"><svg class="ic"><use href="#i-globe"/></svg></div>') +
+        '<div class="wb-hint">点击后预览世界<small>BlueMap 3D 渲染</small></div>' +
+      '</div>' +
+      '<div class="wb-body"><b>' + esc(w.levelName || w.name) + '</b>' +
+        '<span>' + fmtSizeB(w.size) + ' · ' + (w.lastPlayed ? fmtFull(w.lastPlayed) : '从未进入') + '</span>' +
+        '<div class="wb-tags">' +
+          (w.mcVersion ? '<span class="wb-tag mut">' + esc(w.mcVersion) + '</span>' : '') +
+          (w.day ? '<span class="wb-tag mut">第 ' + w.day + ' 天</span>' : '') +
+          (w.hardcore ? '<span class="wb-tag warn">硬核</span>' : '') +
+          (w.rendered ? '<span class="wb-tag">已渲染过</span>' : '') +
+        '</div>' +
+      '</div>');
+    card.addEventListener('click', () => openWorldPreview(w));
+    box.appendChild(card);
+  });
+  /* 缩略图懒加载：串行问主进程要 2D 区块图（每次现场扫 region），拿到后垫在灰层下面 */
+  (async () => {
+    for (let i = 0; i < list.length; i++) {
+      const w = list[i];
+      if (w.icon) continue;
+      try {
+        const pv = await window.lmc.savesPreview({ path: w.path });
+        if (!pv || !pv.ok || !pv.png) continue;
+        const card = box.children[i];
+        const thumb = card && card.querySelector('.wb-thumb');
+        if (thumb && !thumb.querySelector('img')) thumb.insertAdjacentHTML('afterbegin', '<img src="' + pv.png + '" alt="">');
+      } catch (_) {}
+    }
+  })();
+}
+async function openWorldPreview(w) {
+  if (WORLD_BUSY) { toast('已经在渲染另一个世界了，等它完成或先取消', 'warn'); return; }
+  WORLD_BUSY = true;
+  const mask = $('#worldMask');
+  if (mask) mask.classList.add('on');
+  wbProgress('正在准备 BlueMap 渲染器…', 0, '首次需要下载渲染器（约 7 MB），之后直接用缓存');
+  let off = null;
+  try { off = window.lmc.on('world:progress', (d) => {
+    if (!d) return;
+    const title = d.phase === 'render' ? '正在渲染 3D 地图…'
+      : d.phase === 'serve' ? '准备打开地图…' : '正在准备 BlueMap 渲染器…';
+    wbProgress(title, d.percent, d.text || '');
+  }); } catch (_) {}
+  try {
+    const inst = ($('#gsDefaultVer') && $('#gsDefaultVer').value) || '';
+    const r = await window.lmc.worldPreview({ instance: inst, path: w.path });
+    window.__wbLast = r;                 /* 测试用：最近一次预览结果 */
+    if (!r || !r.ok) toast((r && r.error) || '预览失败', 'error');
+  } catch (e) {
+    toast('预览失败：' + (e && e.message ? e.message : e), 'error');
+  } finally {
+    try { if (off) off(); } catch (_) {}
+    WORLD_BUSY = false;
+    if (mask) mask.classList.remove('on');
+  }
+}
+/* 世界页签的按钮（DOM 已在 index.html 里，缺了也不报错） */
+if ($('#btnWorldsRefresh')) $('#btnWorldsRefresh').addEventListener('click', () => loadWorlds());
+if ($('#btnWorldsOpen')) $('#btnWorldsOpen').addEventListener('click', async () => {
+  const inst = ($('#gsDefaultVer') && $('#gsDefaultVer').value) || '';
+  try {
+    const r = await window.lmc.worldsList({ instance: inst });
+    if (r && r.dir) window.lmc.openPath(r.dir);
+    else toast('还没选实例', 'warn');
+  } catch (e) { toast('打开目录失败：' + e.message, 'error'); }
+});
+if ($('#worldCancelBtn')) $('#worldCancelBtn').addEventListener('click', async () => {
+  try { await window.lmc.worldCancel(); } catch (_) {}
+  toast('已请求取消渲染', 'warn');
 });
 
 async function loadMods() {
@@ -7563,6 +8008,20 @@ async function refreshDiagLauncher() {
 $('#btnDiagGame').addEventListener('click', () => runGameDiag(false));
 $('#btnDiagLog').addEventListener('click', () => runGameDiag(true));
 $('#btnDiagRefresh').addEventListener('click', () => { loadDiagReports(); toast('崩溃报告列表已刷新'); });
+$('#btnDiagExportLog').addEventListener('click', async () => {
+  const btn = $('#btnDiagExportLog');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const old = btn.innerHTML;
+  btn.textContent = '正在打包…';
+  try {
+    const instance = $('#diagInstance').value || '';
+    const r = await window.lmc.diagExportLog({ instance });
+    if (r && r.ok) toast('崩溃日志已导出: ' + r.path + '（' + r.files + ' 个文件）', 'ok');
+    else if (r && !r.canceled) toast('导出失败: ' + (r.error || '未知错误'), 'error');
+  } catch (e) { toast('导出失败: ' + (e && e.message || e), 'error'); }
+  finally { btn.disabled = false; btn.innerHTML = old; }
+});
 $('#diagInstance').addEventListener('change', loadDiagReports);
 $('#btnDiagOpenDir').addEventListener('click', async () => {
   const r = await window.lmc.diagLauncher();

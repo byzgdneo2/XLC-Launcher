@@ -38,6 +38,7 @@
     <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M19 13.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5.5"/></symbol>
     <symbol id="i-feedback" viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.3-1.1L3 20l1.1-5.2A8.5 8.5 0 1 1 21 11.5z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/></symbol>
     <symbol id="i-vote" viewBox="0 0 24 24"><path d="M3 11l2.2 9.2A2 2 0 0 0 7.1 22h9.8a2 2 0 0 0 1.9-1.8L21 11"/><path d="M12 22v-8"/><path d="M8 2h8a1 1 0 0 1 1 1v5H7V3a1 1 0 0 1 1-1z"/><path d="M9.5 5.5l2 2 3.5-3.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5.5 12h13"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l.8 13h9.4l.8-13M10 11v5.5M14 11v5.5"/></symbol>
     <symbol id="i-chev-d" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
@@ -113,8 +114,7 @@
       <button class="rail-btn" data-page="diag" title="诊断"><svg class="ic"><use href="#i-pulse"/></svg></button>
       <button class="rail-btn" data-page="import" title="导入"><svg class="ic"><use href="#i-import"/></svg></button>
       <button class="rail-btn" data-page="settings" title="设置"><svg class="ic"><use href="#i-settings"/></svg></button>
-      <button class="rail-btn" data-page="vote" id="btnVote" title="新功能投票"><svg class="ic"><use href="#i-vote"/></svg></button>
-      <button class="rail-btn" data-page="feedback" id="btnFeedback" title="反馈"><svg class="ic"><use href="#i-feedback"/></svg></button>
+      <button class="rail-btn" data-page="community" id="btnCommunity" title="社区（在线论坛 · 启动器内打开）"><svg class="ic"><use href="#i-feedback"/></svg></button>
     </nav>
   </aside>
 
@@ -747,6 +747,7 @@
           <button class="tab" data-gs="sp">光影包</button>
           <button class="tab" data-gs="ver">导出整合包</button>
           <button class="tab" data-gs="modify">修改</button>
+          <button class="tab" data-gs="worlds">世界</button>
         </div>
         <div id="gsBasic">
           <!-- 版式对齐 PCL 的「版本设置 → 设置」子页：顶部一句范围提示，下面按卡片分组 -->
@@ -965,6 +966,27 @@
               <button class="btn primary" id="btnGsModApply" disabled><svg class="ic sm"><use href="#i-check"/></svg> 开始修改</button>
             </div>
             <p class="hint">在行上点「›」挑版本、点「✕」移除 —— 改动先挂起（行进「当前版本 » 新状态」对比视图，点 <b>↻</b> 可撤销），点「开始修改」确认后一次性生效。更换加载器会<b>重建实例</b>（MOD / 存档 / 设置全部保留，失败自动回滚）；移除 Fabric / Quilt 时 <b>Fabric API</b> 会跟着挂起移除；Fabric API 从 Modrinth 下载最新版；<b>OptiFine</b> 以模组形式放进 mods 目录（原版实例会先自动装 NeoForge 作前置，与手动安装效果一致）。</p>
+          </div>
+        </div>
+        <div id="gsWorlds" style="display:none">
+          <!-- 世界：自动扫描这个实例真正会读到的那份 saves（隔离实例 versions/<实例>/saves，否则游戏根 saves） -->
+          <div class="dl-res-head">
+            <div class="res-target" id="gsWorldTarget">目标实例：—</div>
+            <div class="btn-row">
+              <button class="btn ghost" id="btnWorldsRefresh"><svg class="ic sm"><use href="#i-refresh"/></svg> 重新扫描</button>
+              <button class="btn ghost" id="btnWorldsOpen"><svg class="ic sm"><use href="#i-folder"/></svg> 打开存档目录</button>
+            </div>
+          </div>
+          <div class="res-note">缩略图是存档的区块平面图（灰显）。点「点击后预览世界」会用 <b>BlueMap</b> 现场渲染这个存档的 3D 地图，完成后在独立窗口里打开：首次需下载渲染器（约 7 MB）并准备 Java，范围是出生点 <b>±384 方块</b>，存档没改动过会直接复用上次的渲染结果。</div>
+          <div class="wb-grid" id="gsWorldList"><div class="empty-sm">加载中…</div></div>
+        </div>
+
+        <div class="wb-mask" id="worldMask" aria-hidden="true">
+          <div class="wb-dialog">
+            <h3 id="worldPhase">正在准备 BlueMap 渲染器…</h3>
+            <div class="wb-bar"><i id="worldBar"></i></div>
+            <p class="wb-tip" id="worldTip">首次需要下载渲染器（约 7 MB），之后直接用缓存</p>
+            <div class="btn-row end"><button class="btn ghost" id="worldCancelBtn">取消</button></div>
           </div>
         </div>
       </section>
@@ -1189,6 +1211,10 @@
             <button class="btn ghost" id="btnDiagRefresh"><svg class="ic sm"><use href="#i-refresh"/></svg> 刷新列表</button>
           </div>
           <div id="diagGameOut"><div class="empty-sm">游戏异常退出时会自动跳转到这里分析；也可以手动选一份崩溃报告诊断（不限发生时间）。</div></div>
+          <div class="diag-export-row">
+            <button class="btn primary" id="btnDiagExportLog"><svg class="ic sm"><use href="#i-download"/></svg> 导出崩溃日志</button>
+            <span class="diag-export-hint">把崩溃报告、游戏日志和初诊结论打包成 zip，提 Issue 时直接附上</span>
+          </div>
         </div>
 
         <div class="card set-card">
@@ -1211,45 +1237,124 @@
         </div>
       </section>
 
-      <!-- ===== 反馈页（照 PCL CE：说明 → 前往反馈 → 六档折叠列表） ===== -->
-      <section class="page" id="page-feedback">
-        <div class="page-head">
-          <div><h2>反馈</h2><p id="fbSub">Bug 与建议都收在这里 · 数据来自 GitHub Issues（缓存 10 分钟）</p></div>
-          <button class="ghost-btn" id="fbRefresh"><svg class="ic sm"><use href="#i-refresh"/></svg> 刷新</button>
+      <!-- ===== 社区（论坛 + 问题反馈） =====
+           首次进入要先注册（邮箱 + 验证码 + 昵称）。注册后才有「论坛 / 问题反馈」两个标签。
+           原来独立的「反馈」（GitHub Issues）与「新功能投票」（GitHub Discussions）已并进这里：
+           反馈表单把「问题反馈 / 功能建议」合成了一张表，提交后直接变成论坛里的帖子。 -->
+      <section class="page" id="page-community">
+        <!-- 社区 = 已部署的在线网页，内嵌在主窗口内容区；不跳系统浏览器、不弹独立窗口 -->
+        <div class="cm-web-head">
+          <h2>社区</h2>
+          <p>玩家交流 · Bug 反馈 · 功能建议 · 与社区网页版同步</p>
+          <button class="ghost-btn" id="cmWebReload">刷新</button>
         </div>
-
-        <div class="card fb-note">
-          <p>在提交反馈之前，请先找一下是否存在<b>重复反馈</b>；如果有重复反馈，那么请不要再次提交反馈，这样会加剧维护者的负担。</p>
-          <p class="fb-tip">注意：此页面未展示所有的反馈，如需查看更多反馈，请前往 GitHub。</p>
-          <div class="fb-acts">
-            <button class="btn primary" id="fbGo"><svg class="ic sm"><use href="#i-feedback"/></svg> 前往反馈</button>
-            <button class="btn ghost" id="fbAll"><svg class="ic sm"><use href="#i-external"/></svg> 在 GitHub 查看全部</button>
+        <div class="cm-web-wrap" id="cmWebWrap">
+          <div class="cm-web-loading" id="cmWebLoading">正在加载社区…</div>
+        </div>
+        <!-- 注册闸门（本地论坛旧实现，仅保留给测试与旧链接，界面上不再显示） -->
+        <div class="cm-gate" id="cmGate" style="display:none">
+          <div class="cm-gate-card">
+            <div class="cm-gate-ic"><svg class="ic"><use href="#i-users"/></svg></div>
+            <h2>加入 XLC 社区</h2>
+            <p class="cm-gate-sub">社区需要一个账号：填邮箱收验证码，起个昵称就能发帖和回复。邮箱只用来认账号，不会公开展示。</p>
+            <label class="cm-lb">邮箱</label>
+            <div class="cm-inline">
+              <input id="cmEmail" type="email" placeholder="you@example.com" autocomplete="off" spellcheck="false">
+              <button class="btn ghost" id="cmSendCode">发送验证码</button>
+            </div>
+            <label class="cm-lb">验证码</label>
+            <input id="cmCode" maxlength="6" inputmode="numeric" placeholder="6 位数字" autocomplete="off">
+            <label class="cm-lb">昵称</label>
+            <input id="cmNick" maxlength="12" placeholder="2~12 个字，注册后不能改">
+            <div class="cm-demo" id="cmDemo" style="display:none"></div>
+            <button class="btn primary cm-join" id="cmJoin">注册并进入社区</button>
+            <p class="cm-hint">账号保存在本机（XLC数据/community），换电脑需要重新注册。</p>
           </div>
         </div>
 
-        <div class="fb-groups" id="fbGroups">
-          <div class="empty-sm">正在从 GitHub 取反馈列表…</div>
-        </div>
-      </section>
-
-      <!-- ===== 新功能投票页 ===== -->
-      <section class="page" id="page-vote">
-        <div class="page-head">
-          <div><h2>新功能投票</h2><p id="voteSub">下一个做什么功能，投票说了算 · 数据来自 GitHub Discussions（缓存 10 分钟）</p></div>
-          <button class="ghost-btn" id="voteRefresh"><svg class="ic sm"><use href="#i-refresh"/></svg> 刷新</button>
-        </div>
-
-        <div class="card fb-note">
-          <p>下面是正在进行的<b>功能投票</b>：点开任意一条，投出你想要的功能 —— 票数会直接影响开发的优先级。</p>
-          <p class="fb-tip">要是你想要的功能还没人提议，可以先到讨论区搜一搜有没有类似帖子；确实没有，就新开一个投票帖。</p>
-          <div class="fb-acts">
-            <button class="btn primary" id="voteGo"><svg class="ic sm"><use href="#i-vote"/></svg> 去投票</button>
-            <button class="btn ghost" id="voteAll"><svg class="ic sm"><use href="#i-external"/></svg> 在 GitHub 查看全部</button>
+        <div id="cmMain" style="display:none">
+          <div class="page-head">
+            <div>
+              <h2 id="cmTitle">社区</h2>
+              <p id="cmSub">玩家反馈与交流：Bug 报告 · 功能建议 · 使用问题 · 闲聊灌水</p>
+            </div>
+            <div class="cm-head-acts">
+              <button class="ghost-btn" id="cmSite"><svg class="ic sm"><use href="#i-external"/></svg> 访问官网</button>
+              <button class="btn primary" id="cmNew"><svg class="ic sm"><use href="#i-plus"/></svg> 发帖</button>
+            </div>
           </div>
-        </div>
 
-        <div class="vt-list" id="voteList">
-          <div class="empty-sm">正在从 GitHub 取投票列表…</div>
+          <div class="cm-tabs" id="cmTabs">
+            <button class="cm-tab active" data-tab="forum">论坛</button>
+            <button class="cm-tab" data-tab="feedback">问题反馈</button>
+            <span class="cm-me" id="cmMe"></span>
+          </div>
+
+          <!-- 论坛：左栏筛选/统计，右侧帖子流 -->
+          <div class="cm-pane" id="cmForum">
+            <div class="cm-layout">
+              <aside class="cm-side">
+                <div class="cm-seg" id="cmSeg">
+                  <button class="cm-seg-b" data-feat="1"><svg class="ic sm"><use href="#i-star"/></svg> 精华</button>
+                  <button class="cm-seg-b active" data-feat="0"><svg class="ic sm"><use href="#i-list"/></svg> 全部</button>
+                </div>
+                <select class="cm-catsel" id="cmCat"></select>
+                <div class="card cm-stat">
+                  <h3>社区统计</h3>
+                  <div class="cm-srow"><span>帖子</span><b id="cmStatPosts">0</b></div>
+                  <div class="cm-srow"><span>回复</span><b id="cmStatReplies">0</b></div>
+                  <div class="cm-srow"><span>今日新帖</span><b id="cmStatToday">0</b></div>
+                  <div class="cm-srow"><span>成员</span><b id="cmStatUsers">0</b></div>
+                </div>
+                <div class="card cm-active">
+                  <h3>活跃用户 <span class="cm-more" id="cmAllUsers">全部成员</span></h3>
+                  <div class="cm-avs" id="cmAvatars"></div>
+                </div>
+              </aside>
+              <div class="cm-main">
+                <div class="cm-search">
+                  <div class="cm-search-in">
+                    <svg class="ic sm"><use href="#i-search"/></svg>
+                    <input id="cmQ" placeholder="搜索标题、正文或回复…">
+                  </div>
+                  <button class="btn primary" id="cmSearchBtn">搜索</button>
+                  <select class="cm-sort" id="cmSort">
+                    <option value="active">最近活跃</option>
+                    <option value="new">最新发布</option>
+                  </select>
+                </div>
+                <div class="cm-list" id="cmList"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 问题反馈：原来的「反馈」与「功能建议」合成这一张表 -->
+          <div class="cm-pane" id="cmFb" style="display:none">
+            <div class="card cm-sec">
+              <h3 class="cm-sec-t">反馈类型</h3>
+              <div class="cm-choice" id="fbTypes"></div>
+            </div>
+            <div class="card cm-sec">
+              <h3 class="cm-sec-t">问题分类</h3>
+              <div class="cm-choice" id="fbSubcats"></div>
+              <p class="cm-hint">选好分类后维护者会按类分流处理；能复现的问题请把步骤写清楚。</p>
+            </div>
+            <div class="card cm-sec">
+              <h3 class="cm-sec-t">反馈内容</h3>
+              <label class="cm-lb">标题 <i>*</i></label>
+              <input id="fbTitle" type="text" maxlength="60" placeholder="一句话概括你遇到的问题">
+              <p class="cm-hint">例如：启动 1.20.1 Forge 时崩溃并提示找不到主类</p>
+              <label class="cm-lb">详细描述 <i>*</i></label>
+              <textarea id="fbBody" rows="8" maxlength="8000" placeholder="请描述复现步骤、期望结果与实际结果，越具体越容易定位"></textarea>
+              <div class="cm-fb-foot">
+                <span class="cm-hint">提交后会直接出现在「论坛」里，维护者和其它玩家都能看到并回复。</span>
+                <div class="cm-fb-btns">
+                  <button class="btn ghost" id="fbReset">清空</button>
+                  <button class="btn primary" id="fbSubmit"><svg class="ic sm"><use href="#i-feedback"/></svg> 提交反馈</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1635,6 +1740,18 @@
   <!-- 安装弹窗 -->
   <div class="modal-mask" id="modalMask" style="display:none">
     <div class="modal" id="modalBox"></div>
+  </div>
+  <!-- 帖子详情（整页）：和模组版本页同一套 .mvpage 外壳，从论坛列表点开 -->
+  <div class="mvpage" id="cmPostPage" style="display:none">
+    <div class="mvp-head">
+      <button class="mvp-back" id="cmPostBack" title="返回"><svg class="ic"><use href="#i-chev-d"/></svg></button>
+      <div class="mvp-headtx">
+        <div class="mvp-title" id="cmPostTitle">帖子</div>
+        <div class="mvp-sub" id="cmPostSub"></div>
+      </div>
+      <button class="mvp-close" id="cmPostClose" title="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="mvp-body" id="cmPostBody"></div>
   </div>
   <!-- 模组详情页（PCL 式）：项目卡 / 游戏版本条 / 前置资源 / 版本列表 —— 装 MOD 前先在这里选版本。
        整页盖在内容区上（标题栏与状态栏仍可用），点左上角返回上一层 / 关闭。 -->

@@ -3,7 +3,7 @@
  * Xero Lite Craft Launcher (XLC) - Electron 主进程
  * 版本清单(官方/BMCLAPI 双源) · 资源下载 · 本地导入 · 游戏启动
  * ============================================================ */
-const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, session } = require('electron');
+const { app, BrowserWindow, BrowserView, ipcMain, dialog, shell, clipboard, session, webContents } = require('electron');
 // 保险：若 ELECTRON_RUN_AS_NODE 被污染，require('electron') 会返回路径字符串而非 API
 if (typeof ipcMain === 'undefined' || !app) {
   console.error('[XLC] 错误：Electron 以纯 Node 模式运行（请清除环境变量 ELECTRON_RUN_AS_NODE 后重试）');
@@ -159,7 +159,10 @@ try {
    → **1.5-snapshot1（1.5 首个快照：装 MOD 选版本改成一整页（项目卡 / 游戏版本条 / 加载器分组 / 版本列表，照 PCL 的样子）+ 页面顶部列出必需前置 MOD 并可钻取（Iris → Sodium，最多 5 层）；CurseForge 的依赖也读出来了（files[].dependencies 里 relationType 3），CF 版本列表翻页取 300 个，老游戏版本不再消失；下载游戏的版本行新增「详情」，一点开中文 Minecraft Wiki 的对应版本页；修复详情弹窗里多行图片标签退化成满屏源码、YouTube 嵌入撑出横向滚动条；官网改成分享码访问，更新检测 / 版本回退 / 正式版更新的官网通道统一带码，不再撞 403）
    → **1.5-snapshot2（下载游戏的「安装」也改成整页，照 PCL 的安装页：顶上版本名一栏（改名就是装成自定义实例），下面一列加载器 Forge / NeoForge / Fabric / Quilt / OptiFine，每行右边写清「获取中… / 可以添加 / 不兼容的原因」，点开哪张卡片就在卡片里直接铺出该加载器的全部版本（最上面单独一块「最新版」，下面「全部版本（N）」逐条：Forge 带「发布于 年/月/日 时:分」，Fabric / NeoForge / Quilt 标「稳定版 / 测试版」，同一时间只展开一张），底部「开始下载」固定在窗口下沿；一张卡片都不展开就是原版。下载中按钮变「停止安装 / 转入后台」，进度与速度留在页面里）**
    → **1.5-snapshot3（下载页的整合包 / 资源包 / 光影包 / 数据包点「安装」不再直接抓最新版，先进一整页的版本选择（项目卡 + 按游戏版本筛的标签条 + 按 MC 版本折叠的文件列表，进来全收起、点哪个版本装哪个；按钮文案按类型变：安装整合包 / 安装资源包 / 安装光影 / 装入存档，数据包多一条「装进哪个存档」提示；MOD 那一页仍按加载器分组）+ 修下载链：下载页装整合包碰上 CDN 限流（429/503）或代理抖动时不再一路重试到整包失败、最后在 versions 里留个空壳（界面看不到、文件夹里也没有）—— 限流改成退避等待 + 分段立刻降级单线程、临时文件被残留占住能换名重下、装失败清掉空目录；另修「代理抖一次就把该域名永久拉黑成直连」导致 cdn.modrinth.com 连挂 12 次 fetch failed，现在直连兜底成功即恢复走代理、双死才冷却 60 秒，报错也翻成人话）**
-   排序规则见 verParts/compareVer：版本号拆成「目标版本 + 阶段」两段比。
+   → **1.5-snapshot4（社区入口改用已部署的在线网页：侧栏一点在主窗口内嵌已部署的 XLC 社区网页（不跳浏览器、不弹窗口），注册 / 发帖 / 反馈都在网页上，不再用启动器里那份只存本机的论坛；问题反馈直通 GitHub 议题，提交后自动建 issue（本地带 token 真建、公网降级成预填链接）；游戏设置新增「世界」页签，扫描各实例的世界，点一下用 BlueMap 渲染 3D 地图并在独立窗口里预览）**
+   → **1.5-snapshot5（诊断页「游戏崩溃诊断」卡片底部新增绿色的「导出崩溃日志」按钮：把当前实例的崩溃报告、游戏日志与内置初诊结论打成一个 zip 供提 Issue 时附上，纯本地读取、不联网、不耗资源点；另修复上一版社区内嵌网页只露出顶部一截的渲染问题——改用主窗口内的原生视图，视口按容器真实尺寸给定，分类、帖子列表完整显示，切走页面自动移除、外链不弹新窗口）**
+   → **1.5-pre1（1.5 预发布：社区内嵌网页的导航判定与路径白名单统一到 webguard-core，站外链接交系统浏览器、file:// / 内网 / 169.254.169.254 / javascript: 一律拦下；修 26.1-Fabric 起不来 —— 同一 maven artifact 只保留一个版本避免 duplicate classes，实例漏写加载器本体时启动自动补下；崩溃诊断只读报告开头 256KB，超大报告不再撑爆内存）**
+  排序规则见 verParts/compareVer：版本号拆成「目标版本 + 阶段」两段比。
    早期 0 系列的预发布（Beta1.0 / Pre1 / RC1）目标版本算 0，任何正式版都盖过它们 ——
    所以 1.0 会让 RC1/Pre/Beta 用户收到更新；而带目标版本号的预发布（1.1-snapshot1）
    目标版本是 1.1，因此比 1.0 新、但仍被 1.1 正式版盖过。
@@ -167,7 +170,7 @@ try {
    —— 所以 1.1-pre1 比 1.1-snapshot2 新，装快照版的用户能收到这次更新。
    ⚠️ 1.0 老客户端只认「正式版形态」（带 snapshot/beta/pre/rc 的一律当 0 系列），
    要覆盖所有用户只能发这种纯版本号形态。 */
-const APP_VERSION = '1.5-snapshot3';
+const APP_VERSION = '1.5-pre1';
 
 /* ---------------- 诊断：启动器崩溃捕获 ---------------- */
 /* 同 logLine：自测进程的诊断记录也写到临时目录，不碰用户数据目录里的 boot.json / 崩溃记录 */
@@ -886,6 +889,9 @@ const SB_CORE = require('./src/savebackup-core');
 const ZIPW = require('./src/zip-write');
 /* 内置插件「模组清单对齐」：清单生成 / 解析 / 差异（纯函数，qa/modalign-unit.js） */
 const MA_CORE = require('./src/modalign-core');
+/* 网页容器 / 路径白名单判定（纯函数，qa/webguard-unit.js）：
+   社区 BrowserView 的导航放行、外部链接能否交给系统浏览器、内网地址判定、路径是否在允许的根内。 */
+const WG_CORE = require('./src/webguard-core');
 const RES_ZIP = require('./zipio');
 const RES_ST = { key: '', res: null, at: 0 };
 function resourcepacksDirFor(instance) {
@@ -6633,21 +6639,55 @@ async function runLaunch(opts) {
   // classpath（兼容两种库格式：Mojang 的 downloads.artifact 与 PCL/Fabric meta 的 maven 坐标 name+url）
   const cpList = [chain.jarPath];
   const mavenDl = []; /* 本地缺失、需要从 maven 源补下的库 */
+  /* 同一 maven artifact（group:artifact）只保留一个版本：升级加载器时安装器偶尔把旧版本
+     残留在 json 里（如 fabric-loader 同时有 0.19.5 / 0.20.1），两个 jar 都进 classpath
+     会被 Fabric 判为 duplicate classes、启动即崩（PCL 会去重，XLC 以前不会）。
+     保留第一次出现的版本（与 PCL 安装清单一致），后续版本跳过并记日志。 */
+  const seenArtifacts = new Set();
   for (const l of json.libraries || []) {
     if (!rulePass(l.rules)) continue;
     const a = l.downloads && l.downloads.artifact;
-    if (a && a.path) { cpList.push(path.join(gd, 'libraries', a.path)); continue; }
-    if (l.name) {
-      /* maven 坐标: group:artifact:version → group/artifact/version/artifact-version.jar */
-      const parts = String(l.name).split(':');
-      if (parts.length === 3) {
-        const rel = parts[0].replace(/\./g, '/') + '/' + parts[1] + '/' + parts[2] + '/' + parts[1] + '-' + parts[2] + '.jar';
-        const p = path.join(gd, 'libraries', rel);
-        cpList.push(p);
-        if (!fs.existsSync(p)) {
-          const base = (l.url || 'https://libraries.minecraft.net/').endsWith('/') ? (l.url || 'https://libraries.minecraft.net/') : (l.url || 'https://libraries.minecraft.net/') + '/';
-          mavenDl.push({ url: base + rel, dest: p, sha1: l.sha1 || null, name: l.name });
-        }
+    const parts = l.name ? String(l.name).split(':') : [];
+    /* 用下载路径或 maven 坐标推出 group:artifact 作去重键（classifier 条目 4 段不算） */
+    let ga = null, rel = null;
+    if (a && a.path) {
+      /* net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar
+         → group=net.fabricmc（点号）, artifact=fabric-loader → key "net.fabricmc:fabric-loader" */
+      const seg = String(a.path).split('/');
+      if (seg.length >= 4) {
+        const artifact = seg[seg.length - 3];
+        const group = seg.slice(0, seg.length - 3).join('.');
+        ga = group + ':' + artifact;
+      }
+      rel = a.path;
+    } else if (parts.length === 3) {
+      ga = parts[0] + ':' + parts[1];
+      rel = parts[0].replace(/\./g, '/') + '/' + parts[1] + '/' + parts[2] + '/' + parts[1] + '-' + parts[2] + '.jar';
+    }
+    if (ga) {
+      if (seenArtifacts.has(ga)) {
+        logLine('[launch] 跳过重复库的旧/残留版本: ' + (l.name || rel));
+        continue;
+      }
+      seenArtifacts.add(ga);
+    }
+    if (rel) {
+      const p = path.join(gd, 'libraries', rel);
+      cpList.push(p);
+      if (!fs.existsSync(p) && parts.length === 3) {
+        const base = (l.url || 'https://libraries.minecraft.net/').endsWith('/') ? (l.url || 'https://libraries.minecraft.net/') : (l.url || 'https://libraries.minecraft.net/') + '/';
+        mavenDl.push({ url: base + rel, dest: p, sha1: l.sha1 || null, name: l.name });
+      }
+      continue;
+    }
+    if (l.name && parts.length === 3) {
+      /* 兜底（理论上上面 rel 已覆盖）：maven 坐标 → jar 路径 */
+      const r = parts[0].replace(/\./g, '/') + '/' + parts[1] + '/' + parts[2] + '/' + parts[1] + '-' + parts[2] + '.jar';
+      const p = path.join(gd, 'libraries', r);
+      cpList.push(p);
+      if (!fs.existsSync(p)) {
+        const base = (l.url || 'https://libraries.minecraft.net/').endsWith('/') ? (l.url || 'https://libraries.minecraft.net/') : (l.url || 'https://libraries.minecraft.net/') + '/';
+        mavenDl.push({ url: base + r, dest: p, sha1: l.sha1 || null, name: l.name });
       }
     }
   }
@@ -6657,40 +6697,84 @@ async function runLaunch(opts) {
     try { await downloadTo(d.url, d.dest, d.sha1); }
     catch (e) { throw new Error('缺失库 ' + d.name + ' 且自动下载失败（' + e.message + '），请检查网络后重试'); }
   }
-  /* 自愈：Fabric / Quilt 实例的 classpath 里必须有加载器本体 jar。 */
+  /* 自愈：Fabric / Quilt 实例的 classpath 里必须有加载器本体 jar。
+     只在 json 完全没声明 loader 时才补 —— 已声明就既防重复 jar（Fabric 判 duplicate 崩），
+     又避免无谓调用 loaderJarFor 去联网问 meta（版本名不含版本号时它会远程查，慢/被墙会卡住启动）。 */
   let ldrSelfHeal = false;
   {
-    const ldr = await loaderJarFor(gd, json, versionId, chain.rootId);
-    if (ldr && !cpList.some(p => p === ldr.dest)) {
-      if (!fs.existsSync(ldr.dest)) {
-        logLine('[launch] 实例缺少 ' + ldr.art + ' 本体，按 ' + ldr.lv + ' 自动补下');
-        try { await downloadTo(ldr.base + ldr.rel, ldr.dest, null); }
-        catch (e) { throw new Error('缺少加载器 ' + ldr.art + ' ' + ldr.lv + '，自动下载失败（' + e.message + '）'); }
+    const mainCls = String(json.mainClass || '');
+    const isFabricLike = /^net\.(fabricmc|quiltmc)\.loader\./.test(mainCls);
+    const quilt = /^net\.quiltmc\./.test(mainCls);
+    const ldrGA = isFabricLike ? ((quilt ? 'org.quiltmc' : 'net.fabricmc') + ':' + (quilt ? 'quilt-loader' : 'fabric-loader')) : null;
+    if (isFabricLike && !(ldrGA && seenArtifacts.has(ldrGA))) {
+      const ldr = await loaderJarFor(gd, json, versionId, chain.rootId);
+      if (ldr && !cpList.some(p => p === ldr.dest)) {
+        if (!fs.existsSync(ldr.dest)) {
+          logLine('[launch] 实例缺少 ' + ldr.art + ' 本体，按 ' + ldr.lv + ' 自动补下');
+          try { await downloadTo(ldr.base + ldr.rel, ldr.dest, null); }
+          catch (e) { throw new Error('缺少加载器 ' + ldr.art + ' ' + ldr.lv + '，自动下载失败（' + e.message + '）'); }
+        }
+        cpList.push(ldr.dest);
+        ldrSelfHeal = true;
+        const healMsg = '已把 ' + ldr.art + '-' + ldr.lv + '.jar 补进 classpath（该实例由旧版安装器创建，漏写了加载器本体；重装该版本可根治）';
+        logLine('[launch] ' + healMsg);
+        send('launch:log', '[XLC] ' + healMsg);
       }
-      cpList.push(ldr.dest);
-      ldrSelfHeal = true;
-      const healMsg = '已把 ' + ldr.art + '-' + ldr.lv + '.jar 补进 classpath（该实例由旧版安装器创建，漏写了加载器本体；重装该版本可根治）';
-      logLine('[launch] ' + healMsg);
-      send('launch:log', '[XLC] ' + healMsg);
     }
   }
   const missing = cpList.filter(p => !fs.existsSync(p));
   if (missing.length) throw new Error('缺少 ' + missing.length + ' 个库文件（如 ' + path.basename(missing[0]) + '），请重新安装该版本');
   mark('classpath');
 
-  // natives
+  // natives（兼容两代格式）
   const nativesDir = path.join(gd, 'versions', versionId, 'natives');
   await fsp.mkdir(nativesDir, { recursive: true });
+  const unzipDlls = async (jarPath) => {
+    if (!jarPath || !fs.existsSync(jarPath)) return false;
+    try {
+      return extractZipEntries(await fsp.readFile(jarPath), nativesDir,
+        n => n.endsWith('.dll') && !n.startsWith('META-INF'));
+    } catch (_) { return false; }
+  };
   for (const l of json.libraries || []) {
-    if (!rulePass(l.rules) || !l.natives || !l.natives.windows || !l.downloads || !l.downloads.classifiers) continue;
-    const classifier = l.natives.windows.replace('${arch}', os.arch() === 'x64' ? '64' : '32');
-    const c = l.downloads.classifiers[classifier] || l.downloads.classifiers['natives-windows'];
-    if (!c) continue;
-    const jarPath = path.join(gd, 'libraries', c.path);
-    if (fs.existsSync(jarPath)) {
-      try { extractZipEntries(await fsp.readFile(jarPath), nativesDir, n => n.endsWith('.dll') && !n.startsWith('META-INF')); } catch (_) {}
+    if (!rulePass(l.rules)) continue;
+    /* 旧格式：l.natives.windows + downloads.classifiers（1.20.4 及以前） */
+    if (l.natives && l.natives.windows && l.downloads && l.downloads.classifiers) {
+      const classifier = l.natives.windows.replace('${arch}', os.arch() === 'x64' ? '64' : '32');
+      const c = l.downloads.classifiers[classifier] || l.downloads.classifiers['natives-windows'];
+      if (c) await unzipDlls(path.join(gd, 'libraries', c.path));
+      continue;
+    }
+    /* 新格式（1.21.9+ / 26.x）：natives 作为普通 artifact，name 末段是 natives-windows[-arch]，
+       downloads.artifact.path 指向 native jar。rules 都写 allow:windows（不限 arch），
+       所以这里按 classifier 精确挑当前架构，别把 arm64 / x86 的 dll 也解压进来覆盖。 */
+    const parts = l.name ? String(l.name).split(':') : [];
+    const cls = parts.length >= 4 ? parts[3] : '';
+    const arch = process.platform === 'win32' ? os.arch() : 'x64';
+    const wantCls = arch === 'ia32' ? 'natives-windows-x86'
+      : arch === 'arm64' ? 'natives-windows-arm64' : 'natives-windows';
+    if (cls === wantCls && l.downloads && l.downloads.artifact && l.downloads.artifact.path) {
+      await unzipDlls(path.join(gd, 'libraries', l.downloads.artifact.path));
     }
   }
+  /* 新版 native jar 里的 dll 带 windows/x64/org/lwjgl/... 深层路径；java.library.path
+     只在 natives 根目录找 dll，所以把解出来的 dll 扁平复制到根目录（LWJGL 按文件名找）。 */
+  try {
+    const flatDlls = [];
+    const walk = (dir) => {
+      for (const n of fs.readdirSync(dir)) {
+        const p = path.join(dir, n);
+        const st = fs.statSync(p);
+        if (st.isDirectory()) walk(p);
+        else if (/\.dll$/i.test(n) && path.dirname(p) !== nativesDir) flatDlls.push(p);
+      }
+    };
+    walk(nativesDir);
+    for (const src of flatDlls) {
+      try { await fsp.copyFile(src, path.join(nativesDir, path.basename(src))); } catch (_) {}
+    }
+    if (flatDlls.length) logLine('[launch] natives: 已把 ' + flatDlls.length + ' 个 dll 放到目录根（java.library.path）');
+  } catch (_) {}
   mark('natives');
 
   // 版本隔离（PCL 式）：实例里显式设过就听它的（开启 / 关闭），没设过才自动判定
@@ -6811,6 +6895,7 @@ async function runLaunch(opts) {
   logLine('[launch] ' + versionId + ' · java=' + java.path + ' (Java ' + java.major + (java.runtime ? ', 自动安装' : '') + (java.manual ? ', 手动指定' : '') + ') · Xmx=' + mem + 'G' + (memAuto ? '（智能分配·模组 ' + instMods.mods + ' 个' + (instMods.optifine ? '·含 OptiFine' : '') + '·当时可用 ' + (os.freemem() / 1073741824).toFixed(1) + 'G）' : '') + (isolated ? ' · 版本隔离' : '') + (vsCfg.title ? ' · 窗口标题=' + vsCfg.title : '') + (opts.world ? ' · world=' + opts.world : ''));
 
   logLine('[launch] 准备耗时 ' + (Date.now() - T0) + 'ms · ' + phase.join(' '));
+  send('launch:log', '[XLC] 启动准备完成（' + (Date.now() - T0) + 'ms），正在启动游戏进程…');
   /* 干跑：测速用。走完整条准备链路后原地返回，不 spawn 游戏进程（也就不会真的开游戏）。 */
   if (LAUNCH_DRYRUN) {
     LAUNCHING = false;
@@ -7097,7 +7182,7 @@ ipcMain.handle('shell:open', (_e, p) => {
   const roots = [config.gameDir, DATA_DIR]
     .filter(Boolean)
     .map(r => path.resolve(String(r)));
-  const inside = roots.some(r => abs === r || abs.startsWith(r + path.sep));
+  const inside = WG_CORE.insideRoots(abs, roots);
   if (!inside) {
     logLine('[shell:open] 拒绝打开允许范围外的路径: ' + abs);
     toast('出于安全考虑，只能打开游戏目录或数据目录内的文件', 'warn');
@@ -7679,6 +7764,320 @@ ipcMain.handle('saves:preview', async (_e, p) => {
   }
 });
 /* 删除存档：只允许游戏目录内 saves/ 下、含 level.dat 的目录；走回收站可恢复 */
+/* ---------------- 世界 3D 预览（BlueMap CLI，做法对齐 PCL FE 的 ModSaveBlueMap） ----------------
+   PCL 实测参数：java -jar bluemap-<ver>-cli.jar -c <cfg> -v <mc> -r -g -n <mods>
+   ⚠️ 配置里的相对路径（core.conf 的 data、webapp.conf 的 web、file.conf 的 web/maps）是相对
+      **进程工作目录**解析的 —— spawn 必须把 cwd 设成这张地图自己的目录，否则瓦片会盖到启动器根目录，
+      渲染"成功"但 web/ 里空空如也（踩过这个坑）。 */
+const BM_CLI_VERSION = '5.29';
+const BM_CACHE = path.join(DATA_DIR, 'bluemap');
+const BM_CLI_JAR = path.join(BM_CACHE, 'bluemap-' + BM_CLI_VERSION + '-cli.jar');
+const BM_MAPS_DIR = path.join(BM_CACHE, 'maps');
+const BM_CLI_URLS = [
+  'https://github.com/BlueMap-Minecraft/BlueMap/releases/download/v' + BM_CLI_VERSION + '/bluemap-' + BM_CLI_VERSION + '-cli.jar',
+  'https://gh-proxy.com/https://github.com/BlueMap-Minecraft/BlueMap/releases/download/v' + BM_CLI_VERSION + '/bluemap-' + BM_CLI_VERSION + '-cli.jar',
+  'https://ghfast.top/https://github.com/BlueMap-Minecraft/BlueMap/releases/download/v' + BM_CLI_VERSION + '/bluemap-' + BM_CLI_VERSION + '-cli.jar'
+];
+let bmJob = null;                 /* 正在跑的渲染进程 { child, killed } */
+let bmKillCurrent = null;         /* 取消当前渲染 */
+let bmWindows = [];               /* 打开着的地图窗口 { win, server } */
+
+function bmMapId(worldPath) {
+  return crypto.createHash('sha1').update(String(worldPath)).digest('hex').slice(0, 16).toUpperCase();
+}
+/* 世界路径校验：与 saves:preview 同口径 —— 只认游戏目录内、父目录叫 saves 的真实存档 */
+function bmCheckWorld(worldPath) {
+  const abs = path.resolve(String(worldPath || '.'));
+  const rel = path.relative(path.resolve(config.gameDir), abs);
+  if (!worldPath || rel.startsWith('..') || path.isAbsolute(rel)) return '拒绝预览：目标不在游戏目录内';
+  if (path.basename(path.dirname(abs)).toLowerCase() !== 'saves') return '拒绝预览：目标不是存档目录';
+  if (!fs.existsSync(path.join(abs, 'level.dat'))) return '不是有效的存档目录';
+  return '';
+}
+async function bmEnsureCli(onTip) {
+  try {
+    const st = await fsp.stat(BM_CLI_JAR);
+    if (st.size > 1024 * 1024) return { ok: true };
+  } catch (_) {}
+  await fsp.mkdir(BM_CACHE, { recursive: true });
+  if (onTip) onTip('首次使用，正在下载 BlueMap 渲染器（约 7 MB）…');
+  let lastErr = null;
+  for (const url of BM_CLI_URLS) {
+    try {
+      const r = await netFetch(url, { redirect: 'follow' }, 120000);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const buf = Buffer.from(await r.arrayBuffer());
+      /* jar 必须是 zip：'PK' 开头、够大，否则是代理返回的错误页 */
+      if (buf.length < 1024 * 1024 || buf[0] !== 0x50 || buf[1] !== 0x4b) throw new Error('下载内容不是有效 jar');
+      const tmp = BM_CLI_JAR + '.tmp';
+      await fsp.writeFile(tmp, buf);
+      await fsp.rename(tmp, BM_CLI_JAR);
+      logLine('[bluemap] 渲染器就绪: ' + BM_CLI_JAR + ' (' + buf.length + ' B)');
+      return { ok: true };
+    } catch (e) { lastErr = e; logLine('[bluemap] 下载失败 ' + url + ' → ' + e.message); }
+  }
+  return { ok: false, error: 'BlueMap 渲染器下载失败：' + ((lastErr && lastErr.message) || '网络异常') };
+}
+/* 生成一套最小配置：只渲染主世界、限制范围、文件存储、关掉自带 webserver（我们自己起一个） */
+async function bmWriteConfig(mapDir, worldPath, worldName, spawn, mcVer) {
+  const cfg = path.join(mapDir, 'config');
+  await fsp.mkdir(path.join(cfg, 'maps'), { recursive: true });
+  await fsp.mkdir(path.join(cfg, 'storages'), { recursive: true });
+  await fsp.mkdir(path.join(mapDir, 'web', 'maps'), { recursive: true });
+  await fsp.mkdir(path.join(mapDir, 'data'), { recursive: true });
+  const threads = Math.max(2, Math.min(6, os.cpus().length - 1 || 2));
+  await fsp.writeFile(path.join(cfg, 'core.conf'), [
+    'accept-download: true',
+    'data: "data"',
+    'render-thread-count: ' + threads,
+    'metrics: false', ''
+  ].join('\n'));
+  await fsp.writeFile(path.join(cfg, 'webapp.conf'), [
+    'enabled: true', 'webroot: "web"', 'update-settings-file: true', ''
+  ].join('\n'));
+  await fsp.writeFile(path.join(cfg, 'webserver.conf'), [
+    'enabled: false', 'webroot: "web"', 'port: 8100', ''
+  ].join('\n'));
+  await fsp.writeFile(path.join(cfg, 'storages', 'file.conf'), [
+    'storage-type: file', 'root: "web/maps"', 'compression: gzip', ''
+  ].join('\n'));
+  /* 范围限制：以出生点为中心 ±384 方块（PCL 是 ±512；范围越大渲染越久，先给个更快的默认） */
+  const R = 384;
+  const sx = spawn && Number.isFinite(spawn.x) ? Math.round(spawn.x) : 0;
+  const sz = spawn && Number.isFinite(spawn.z) ? Math.round(spawn.z) : 0;
+  const wpath = worldPath.replace(/\\/g, '/');
+  await fsp.writeFile(path.join(cfg, 'maps', 'map.conf'), [
+    'world: "' + wpath + '"',
+    'dimension: "minecraft:overworld"',
+    'name: "' + String(worldName || '世界').replace(/"/g, "'") + '"',
+    'sorting: 0',
+    'start-pos: { x: ' + sx + ', z: ' + sz + ' }',
+    'enable-hires: true',
+    'storage: "file"',
+    'render-mask: [',
+    '  {',
+    '    min-x: ' + (sx - R),
+    '    max-x: ' + (sx + R),
+    '    min-z: ' + (sz - R),
+    '    max-z: ' + (sz + R),
+    '  }',
+    ']',
+    ''
+  ].join('\n'));
+  return cfg;
+}
+/* 本地静态服务器：BlueMap 的瓦片都是 .prbm.gz，必须带 Content-Encoding: gzip 浏览器才会解 */
+const BM_MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+  '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf',
+  '.prbm': 'application/octet-stream', '.dat': 'application/octet-stream',
+  '.txt': 'text/plain; charset=utf-8', '.php': 'text/plain; charset=utf-8'
+};
+function bmServe(webDir) {
+  return new Promise((resolve, reject) => {
+    const root = path.resolve(webDir);
+    const server = http.createServer(async (req, res) => {
+      try {
+        let p = decodeURIComponent((req.url || '/').split('?')[0]);
+        if (p.endsWith('/')) p += 'index.html';
+        const abs = path.resolve(root, '.' + p);
+        if (!abs.startsWith(root)) { res.writeHead(403); res.end('forbidden'); return; }
+        let st = null;
+        let file = abs;
+        try { st = await fsp.stat(abs); } catch (_) {}
+        /* BlueMap 前端请求的是 textures.json / tiles/*.prbm（不带 .gz），
+           磁盘上是 .gz —— 和 BlueMap 自带 webserver 一样，缺文件时补 .gz 再试一次 */
+        if (!st) {
+          try { st = await fsp.stat(abs + '.gz'); file = abs + '.gz'; } catch (_) {}
+        }
+        if (!st) { res.writeHead(404); res.end('not found'); return; }
+        file = st.isDirectory() ? path.join(abs, 'index.html') : file;
+        const gz = /\.gz$/i.test(file);
+        const ext = path.extname(gz ? file.slice(0, -3) : file).toLowerCase();
+        const head = {
+          'Content-Type': BM_MIME[ext] || 'application/octet-stream',
+          'Cache-Control': 'no-cache'
+        };
+        if (gz) head['Content-Encoding'] = 'gzip';
+        res.writeHead(200, head);
+        fs.createReadStream(file).on('error', () => res.end()).pipe(res);
+      } catch (_) { try { res.writeHead(500); res.end('error'); } catch (_) {} }
+    });
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      resolve({ server, url: 'http://127.0.0.1:' + server.address().port + '/' });
+    });
+  });
+}
+function bmOpenWindow(url, title) {
+  const w = new BrowserWindow({
+    width: 1220, height: 840, minWidth: 820, minHeight: 560,
+    title: title || '世界预览', backgroundColor: '#0b0f14',
+    autoHideMenuBar: true, parent: (win && !win.isDestroyed()) ? win : undefined,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  try { w.setMenuBarVisibility(false); } catch (_) {}
+  w.loadURL(url);
+  const rec = { win: w, server: null };
+  bmWindows.push(rec);
+  w.on('closed', () => {
+    try { if (rec.server) rec.server.close(); } catch (_) {}
+    bmWindows = bmWindows.filter(x => x !== rec);
+  });
+  return rec;
+}
+/* 世界列表：只看这个实例真正会读到的那份 saves（隔离实例 versions/<id>/saves，否则游戏根 saves） */
+ipcMain.handle('worlds:list', async (_e, p) => {
+  try {
+    const inst = String((p && p.instance) || '');
+    const dir = savesDirFor(inst);
+    let names = [];
+    try { names = await fsp.readdir(dir); } catch (_) { return { ok: true, dir, worlds: [] }; }
+    const worlds = [];
+    for (const name of names) {
+      const wd = path.join(dir, name);
+      if (!fs.existsSync(path.join(wd, 'level.dat'))) continue;
+      const meta = await readLevelMeta(wd);
+      let icon = null;
+      try {
+        const ip = path.join(wd, 'icon.png');
+        const st = await fsp.stat(ip);
+        if (st.size < 300 * 1024) icon = 'data:image/png;base64,' + (await fsp.readFile(ip)).toString('base64');
+      } catch (_) {}
+      const mapDir = path.join(BM_MAPS_DIR, bmMapId(wd));
+      worlds.push({
+        name, path: wd, levelName: meta.levelName || name, size: await dirSize(wd, 0),
+        lastPlayed: meta.lastPlayed, mcVersion: meta.mcVersion, gameType: meta.gameType,
+        hardcore: meta.hardcore, day: meta.day, icon,
+        rendered: fs.existsSync(path.join(mapDir, 'web', 'index.html'))
+      });
+    }
+    worlds.sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0));
+    return { ok: true, dir, worlds };
+  } catch (e) { return { ok: false, error: e.message, worlds: [] }; }
+});
+/* 准备 + 渲染 + 打开。进度走 world:progress，渲染完成由主进程直接开窗口 */
+ipcMain.handle('world:preview', async (e, p) => {
+  const emit = (d) => { try { e.sender.send('world:progress', d); } catch (_) {} };
+  const inst = String((p && p.instance) || '');
+  const worldPath = path.resolve(String((p && p.path) || ''));
+  const why = bmCheckWorld(worldPath);
+  if (why) return { ok: false, error: why };
+  if (bmJob) return { ok: false, error: '已经有一个世界在渲染了，等它完成或先取消' };
+  /* QA 模式：只走一遍进度与返回值的链路，不真的下载渲染器 / 装 Java（e2e-worlds 用） */
+  if (process.env.XLC_BM_FAKE) {
+    emit({ phase: 'prepare', percent: 0, text: '（测试）准备渲染器' });
+    await new Promise(r => setTimeout(r, 150));
+    emit({ phase: 'render', percent: 50, text: '（测试）渲染中 50%' });
+    await new Promise(r => setTimeout(r, 150));
+    emit({ phase: 'serve', percent: 100, text: '（测试）完成' });
+    return { ok: true, url: 'about:blank', fake: true };
+  }
+  let child = null;
+  try {
+    emit({ phase: 'prepare', percent: 0, text: '正在准备 BlueMap 渲染器…' });
+    const jar = await bmEnsureCli(t => emit({ phase: 'prepare', percent: 0, text: t }));
+    if (!jar.ok) return { ok: false, error: jar.error };
+
+    const mapDir = path.join(BM_MAPS_DIR, bmMapId(worldPath));
+    await fsp.mkdir(mapDir, { recursive: true });
+    const meta = await readLevelMeta(worldPath);
+    const mcVer = String(meta.mcVersion || '').trim();
+    /* 资源包要从客户端 jar 里抽：优先用实例自己的 jar 预置，省一次 Mojang 下载 */
+    let jarVer = mcVer;
+    try {
+      const chain = await loadVersionChain(inst, config.gameDir);
+      if (chain && chain.jarPath && fs.existsSync(chain.jarPath)) {
+        if (!jarVer) jarVer = chain.rootId || inst;
+        const ddir = path.join(mapDir, 'data');
+        await fsp.mkdir(ddir, { recursive: true });
+        const target = path.join(ddir, 'minecraft-client-' + jarVer + '.jar');
+        if (!fs.existsSync(target)) await fsp.copyFile(chain.jarPath, target);
+      }
+    } catch (_) { /* 拿不到实例 jar 就让 CLI 自己下 */ }
+    if (!jarVer) jarVer = '1.21';
+
+    /* 存档没变就跳过渲染（PCL 同款：mtime|大小 写进 render.marker） */
+    const marker = path.join(mapDir, 'render.marker');
+    let stamp = '';
+    try {
+      const st = await fsp.stat(worldPath);
+      stamp = Math.round(st.mtimeMs) + '|' + (await dirSize(worldPath, 0));
+    } catch (_) {}
+    let same = false;
+    try { same = (await fsp.readFile(marker, 'utf8')).trim() === stamp; } catch (_) {}
+    const hasWeb = fs.existsSync(path.join(mapDir, 'web', 'index.html'));
+    if (same && hasWeb) {
+      emit({ phase: 'serve', percent: 100, text: '存档未变化，直接打开上次渲染的地图' });
+    } else {
+      const modsDir = modsDirFor(inst);
+      const cfg = await bmWriteConfig(mapDir, worldPath, meta.levelName || path.basename(worldPath), meta.spawn, jarVer);
+      emit({ phase: 'prepare', percent: 0, text: '正在检查 Java 运行时（BlueMap 需要 Java 25）…' });
+      const java = await resolveJavaFor(25, null, '世界预览');
+      let javaExe = java.path;
+      /* javaw 没有控制台，拿不到 stdout；换成同目录 java.exe */
+      if (/javaw\.exe$/i.test(javaExe)) {
+        const alt = javaExe.replace(/javaw\.exe$/i, 'java.exe');
+        if (fs.existsSync(alt)) javaExe = alt;
+      }
+      emit({ phase: 'render', percent: 0, text: '正在渲染 3D 地图…（首次较慢，出生点 ±384 方块）' });
+      const args = ['-jar', BM_CLI_JAR, '-c', cfg, '-v', jarVer, '-r', '-g'];
+      if (fs.existsSync(modsDir)) args.push('-n', modsDir);
+      const res = await new Promise((resolve) => {
+        let buf = '', percent = 0, killed = false;
+        child = spawn(javaExe, args, { cwd: mapDir, windowsHide: true, env: Object.assign({}, process.env) });
+        bmJob = { child };
+        const push = (chunk) => {
+          buf += chunk.toString('utf8');
+          const lines = buf.split(/\r?\n/);
+          buf = lines.pop() || '';
+          for (const ln of lines) {
+            const m = ln.match(/updating map[^:]*:\s*([\d.]+)\s*%/i);
+            if (m) {
+              const v = Math.max(0, Math.min(100, parseFloat(m[1]) || 0));
+              if (v - percent >= 0.5) { percent = v; emit({ phase: 'render', percent: v, text: '正在渲染 3D 地图… ' + v.toFixed(1) + '%' }); }
+            }
+            if (/does not exist or is no directory/i.test(ln)) resolve({ ok: false, error: '存档路径无效，渲染中止' });
+          }
+        };
+        child.stdout.on('data', push);
+        child.stderr.on('data', push);
+        child.on('error', (err) => resolve({ ok: false, error: '启动渲染器失败：' + err.message }));
+        child.on('close', (code) => {
+          bmJob = null;
+          if (killed) return resolve({ ok: false, error: '已取消渲染' });
+          if (code !== 0) return resolve({ ok: false, error: '渲染器退出（代码 ' + code + '），看日志了解详情' });
+          resolve({ ok: true });
+        });
+        /* 15 分钟兜底，别让一个坏存档把进程挂死 */
+        setTimeout(() => { try { killed = true; child.kill(); } catch (_) {} }, 15 * 60 * 1000);
+        bmKillCurrent = () => { killed = true; try { child.kill(); } catch (_) {} };
+      });
+      if (!res.ok) return res;
+      const hasOut = fs.existsSync(path.join(mapDir, 'web', 'index.html')) &&
+                     fs.existsSync(path.join(mapDir, 'web', 'maps', 'map', 'settings.json'));
+      if (!hasOut) return { ok: false, error: '渲染完成但没找到网页产物，可能是世界没有已加载区块' };
+      try { await fsp.writeFile(marker, stamp); } catch (_) {}
+      emit({ phase: 'serve', percent: 100, text: '渲染完成，正在打开地图…' });
+    }
+    const serve = await bmServe(path.join(mapDir, 'web'));
+    const rec = bmOpenWindow(serve.url, '世界预览 · ' + (meta.levelName || path.basename(worldPath)));
+    rec.server = serve.server;
+    return { ok: true, url: serve.url };
+  } catch (err) {
+    logLine('[bluemap] 预览失败: ' + (err && err.stack ? err.stack : err));
+    return { ok: false, error: (err && err.message) || '预览失败' };
+  } finally {
+    if (child && bmJob && bmJob.child === child) bmJob = null;
+  }
+});
+ipcMain.handle('world:cancel', () => {
+  try { if (bmKillCurrent) bmKillCurrent(); } catch (_) {}
+  return { ok: true };
+});
+
 ipcMain.handle('saves:delete', async (_e, p) => {
   try {
     const dir = path.resolve(String((p && p.path) || ''));
@@ -8883,11 +9282,15 @@ ipcMain.handle('plugin:win-call', async (e, p) => {
 app.on('web-contents-created', (_e, wc) => {
   try {
     if (!wc || wc.getType() !== 'webview') return;
+    /* 所有内嵌网页（社区 / 插件页）一律不许弹新窗口：外链在 webview 自己里面跳。
+       web-contents-created 时 partition 还没设上，所以不能按分区挑，直接全局兜底。 */
+    wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+    console.log('[webview] 内嵌页面已禁止弹新窗口');
     let pid = null;
     for (const [part, ses] of PLUGIN_SESSIONS) {
       if (ses && wc.session === ses) { pid = part.slice('persist:xlc-plugin-'.length); break; }
     }
-    if (!pid) return;                       /* 不是插件分区（比如 seedmap 的 webview 类需求）→ 不归这套管 */
+    if (!pid) return;   /* 非插件分区（社区 / seedmap）不归这套管 */
     const t = installedPlugins().find(x => x.id === pid);
     if (!t || !t.enabled || !t.hasPage) return;   /* 已停用 / 卸载 / 没页面的插件 → 不登记，桥就是死的 */
     PLUGIN_WIN_INFO.set(wc.id, { id: pid, theme: 'dark' });   /* 主题由渲染层在创建后用 plugin:page-theme 修正 */
@@ -8912,6 +9315,79 @@ app.on('web-contents-created', (_e, wc) => {
   } catch (_) { /* 钩子绝不能炸主进程 */ }
 });
 /* 渲染层把启动器当前主题同步给插件页面（面板是每次打开传一次，页面常驻所以要可更新） */
+/* 社区页 = 已部署的在线网页，用 BrowserView 嵌在主窗口的内容区（不是弹窗）。
+   webview 的 guest 视口会被钉在默认 300x150（改 HTML 属性 / 设备模拟都没用，实测），
+   BrowserView 的视口由 setBounds 精确给出，才能完整显示帖子列表。 */
+const COMMUNITY_URL_COMMON = 'https://xlc-community.app.workbuddy.host/?sharecode=K5EOSJ4H3Y';
+/* 社区页只许在自己那个域里转（这是全项目唯一对外的 web 容器，别的容器都有白名单）。
+   同域链接（帖子、板块、登录回调）照常在页内跳；
+   站外链接交给系统浏览器（用户主动点的外链），但 file:// / 内网 / 本地地址一律不放行；
+   其余（比如页面自己写脚本跳过去的）直接拦下。 */
+const COMMUNITY_HOST = 'xlc-community.app.workbuddy.host';
+let cmView = null;
+let cmBounds = null;
+function cmEnsureView() {
+  if (cmView) return cmView;
+  cmView = new BrowserView({ webPreferences: {
+    contextIsolation: true, nodeIntegration: false, sandbox: false,
+    session: session.fromPartition('persist:xlc-community')
+  }});
+  /* 导航白名单：社区页是用户发帖的论坛，帖子里的链接是用户可控内容 ——
+     没有这层拦截，被投毒 / 被劫持时就能把 file:///C:/… 或内网地址渲染出来。
+     判定与接线都在 src/webguard-core.js（qa/webguard-unit.js + qa/webguard-e2e.js 覆盖）。 */
+  WG_CORE.attachNavigationGuard(cmView.webContents, {
+    baseHost: COMMUNITY_HOST,
+    onExternal: (u) => {
+      try { shell.openExternal(u); } catch (_) {}
+      logLine('[community] 站外链接已交给系统浏览器: ' + String(u).slice(0, 120));
+    },
+    onBlocked: (u) => {
+      logLine('[community] 拦下不允许的地址: ' + String(u).slice(0, 120));
+      toast('社区页想跳转到不允许的地址，已拦下：' + String(u).slice(0, 60), 'warn');
+    }
+  });
+  cmView.webContents.loadURL(COMMUNITY_URL_COMMON);
+  logLine('[community] 在线社区页已挂载（BrowserView · 同域白名单 · 禁止弹窗）');
+  return cmView;
+}
+ipcMain.handle('community:mount', (_e, p) => {
+  try {
+    if (!win || win.isDestroyed()) return false;
+    const v = cmEnsureView();
+    const b = { x: Math.max(0, Math.round(p.x || 0)), y: Math.max(0, Math.round(p.y || 0)),
+      width: Math.max(1, Math.round(p.width || 1)), height: Math.max(1, Math.round(p.height || 1)) };
+    cmBounds = b;
+    v.setBounds(b);
+    if (win.getBrowserViews().indexOf(v) < 0) win.addBrowserView(v);
+    return true;
+  } catch (e) { return false; }
+});
+ipcMain.handle('community:hide', () => {
+  try { if (cmView && win && !win.isDestroyed()) win.removeBrowserView(cmView); } catch (_) {}
+  return true;
+});
+ipcMain.handle('community:reload', () => {
+  try { if (cmView) { cmView.webContents.reload(); return true; } } catch (_) {}
+  return false;
+});
+ipcMain.handle('community:mounted-count', () => {
+  try { return (win && !win.isDestroyed()) ? win.getBrowserViews().length : 0; } catch (_) { return 0; }
+});
+ipcMain.handle('community:web-state', async () => {
+  try {
+    if (!cmView) return { ok: false };
+    const g = await cmView.webContents.executeJavaScript(
+      'JSON.stringify({w:innerWidth,h:innerHeight,posts:document.querySelectorAll(".post").length,title:document.title})');
+    return Object.assign({ ok: true, bounds: cmBounds }, JSON.parse(g));
+  } catch (_) { return { ok: false }; }
+});
+ipcMain.handle('community:shot-guest', async () => {
+  try {
+    if (!cmView) return '';
+    const img = await cmView.webContents.capturePage();
+    return img.toDataURL();
+  } catch (_) { return ''; }
+});
 ipcMain.handle('plugin:page-theme', (_e, p) => {
   try {
     const id = String((p && p.id) || '');
@@ -10195,7 +10671,18 @@ ipcMain.handle('translator:run', async (e, p) => {
 });
 ipcMain.handle('translator:cancel', () => { TR_ST.cancel = true; return { ok: true }; });
 ipcMain.handle('translator:open-dir', async (_e, p) => {
-  const dir = String(p || path.join(config.gameDir, 'resourcepacks'));
+  /* 只许打开游戏目录 / 数据目录里的文件夹。
+     渲染层若被污染（社区页、插件页都是用户内容）能传任意路径进来，
+     放任下去等于让主进程去打开系统里任何目录（暴露目录结构）。 */
+  const dir = path.resolve(String(p || path.join(config.gameDir, 'resourcepacks')));
+  const roots = [config.gameDir, DATA_DIR]
+    .filter(Boolean)
+    .map(r => path.resolve(String(r)));
+  const inside = WG_CORE.insideRoots(dir, roots);
+  if (!inside) {
+    logLine('[translator] 拒绝打开允许范围外的目录: ' + dir);
+    return { ok: false, error: '出于安全考虑，只能打开游戏目录或数据目录内的文件夹' };
+  }
   const r = await shell.openPath(dir);
   return r ? { ok: false, error: r } : { ok: true };
 });
@@ -11183,6 +11670,22 @@ async function readLogTail(p, bytes = 300000) {
     return buf.toString('utf8');
   } catch (_) { return ''; }
 }
+/* 读文件**开头**一段（崩溃报告用：异常栈与摘要在开头，不能像日志那样只取尾部）。
+   整份读进来会被超大报告撑爆内存，所以这里有上限，超了就截断并说明。 */
+async function readFileHead(p, bytes = 256000) {
+  try {
+    const st = fs.statSync(p);
+    if (!st.isFile()) return '';
+    const fh = await fsp.open(p, 'r');
+    const n = Math.min(st.size, bytes);
+    const buf = Buffer.alloc(n);
+    await fh.read(buf, 0, n, 0);
+    await fh.close();
+    const head = buf.toString('utf8');
+    return st.size > n ? head + '\n\n（报告过大，已截断：只保留开头 ' + Math.round(n / 1024) + ' KB / 共 ' +
+      Math.round(st.size / 1024) + ' KB）\n' : head;
+  } catch (_) { return ''; }
+}
 
 async function diagnoseGameCrash(gameDir, instanceId, reportPath, logOnly) {
   const files = findCrashFiles(gameDir, instanceId);
@@ -11859,49 +12362,38 @@ function updateParserSelfTest() {
  * 公告属于当前版本：改完就往这条里加条目，别再动已经发出去的内容（那是改写历史）。 */
 const CHANGELOG = [
   {
-    version: '1.5-snapshot3',
-    date: '2026-11-15',
-    tag: '快照版',
-    notice: '1.5 第三个快照：两件事。一是下载页里整合包 / 资源包 / 光影包 / 数据包这四个「安装」按钮，不再闷头抓最新版 —— 点进去先是一整页的版本选择（顶部项目卡 + 按游戏版本筛的标签条 + 按 MC 版本折叠的文件列表），点哪个版本就装哪个，和 MOD 那一页是同一套版面。二是把下载链上几个会把整合包「装成半截」的问题修掉：以前碰上 CDN 限流或者代理抖一下，就会一路重试到整包失败，最后在 versions 里留一个空目录——界面版本列表看不到、文件夹里只有一个空壳（你报的就是这个）。现在限流会被当成「先等等」而不是「文件坏了」，临时文件被上次中断的残留占住也能自己换个名字重下，装失败会顺手把空壳清掉；「fetch failed」这种一句话报错也换成了人话 —— 到底是代理没开、直连被阻断还是网络抖了，一眼能看出来。',
-    groups: [
+    "version": "1.5-pre1",
+    "date": "2026-12-01",
+    "tag": "预发布",
+    "notice": "1.5 第一个预发布，把两块最容易出事的地方收口：社区内嵌网页的跳转与目录访问统一走一套白名单，站外链接交给系统浏览器、内网和 file:// 一律拦下；另外修好 26.1-Fabric 启动失败 —— 安装器残留的旧加载器版本会在 classpath 去重，实例漏写加载器本体时启动自动补下。崩溃诊断也顺手限了读取量，超大报告不会再拖慢页面。",
+    "groups": [
       {
-        icon: 'i-folder',
-        title: '修复 · 装完整合包，版本列表里却找不到',
-        items: [
-          '**装失败不再留空壳目录**：一个只有空目录的实例会被当成「损坏」，界面直接不显示 —— 现在失败就清掉，重装也不会被上一次的残留挡住',
-          '**临时文件被占也能下**：上次中断留下的 `.xlc-tmp` 如果变成了目录，删不掉也写不进去（一直报「无法写入」），现在会换一个临时名字重新下',
-          '**重装前自动归档旧残留**：以前点了没反应、或者提示已经装过，现在会把没装完的那份收进 `__broken-时间戳` 再装'
+        "icon": "i-pulse",
+        "title": "修复 · 26.1-Fabric 起不来",
+        "items": [
+          "**同一库只留一个版本**：安装器升级加载器时偶尔把旧版残留写进 json（比如 fabric-loader 0.19.5 和 0.20.1 同时在列），两个 jar 一起进 classpath 会被 Fabric 判成 duplicate classes、启动直接崩。这版按 maven 的 group:artifact 去重，只保留第一个版本并写日志",
+          "**漏写加载器本体能自愈**：有些旧实例的安装清单里没写 loader jar，游戏主类却是 Fabric / Quilt，以前启动就缺 Knot / KnotClient。这版启动前检查到「完全没声明加载器」才按 meta 自动补下并加进 classpath，已声明的绝不重复下载",
+          "**自愈不拖慢正常启动**：版本名里带加载器版本号的实例不会去远程查 meta，只有确实缺本体时才联网补；补完在启动日志和界面里写明补了哪个 jar，重装该版本可根治",
+          "**带 classifier 的库不误伤**：4 段 maven 坐标（如带 classifiers 的原生库）不参与去重，避免把不同用途的同名库砍掉"
         ]
       },
       {
-        icon: 'i-zap',
-        title: '修复 · 下载源限流（429 / 503）被当成文件坏了',
-        items: [
-          '**限流 = 先等等，不是失败**：服务器说「慢点」时按它给的等待时间退避重试，不再立刻换源乱撞',
-          '**16 线程分段遇到限流立刻退成单线程**：以前 16 个分段各重试 3 次，一次等待被放大成几十个请求，越试越封',
-          '**被限流的源 60 秒内不再并发探测**：直接单线程慢慢下，等冷却过去再恢复'
+        "icon": "i-lock",
+        "title": "安全 · 社区网页的跳转与目录白名单",
+        "items": [
+          "**站内外的判定只有一份**：社区是用户发帖的论坛，帖子里的链接是用户可控内容。导航白名单、内网判定、路径白名单统一收进 webguard-core.js，主进程和测试共用同一份，不再两处实现各写各的",
+          "**站内只放行 https**：同域必须 https，被降级到 http 也不放行；站外 http(s) 链接交给系统浏览器打开，不在社区窗口里乱跳",
+          "**危险链接一律拦下**：file://、内网地址、169.254.169.254（云元数据）、javascript: 全部拒绝，帖子里的钓鱼链接点不动",
+          "**本地目录也限范围**：「打开文件夹」和模组翻译器的目录选择只允许游戏目录 / 数据目录内的路径，插件借不到它去翻系统目录"
         ]
       },
       {
-        icon: 'i-globe',
-        title: '修复 · 开着代理却提示 fetch failed',
-        items: [
-          '**代理抖一次不再「永久拉黑」**：以前某个域名代理失败过一次，就永远改直连 —— `cdn.modrinth.com` 这种直连必被阻断的地址，一次抖动等于整条下载链判死刑（实测连挂 12 次全部 fetch failed）',
-          '**直连兜底成功就恢复正常走代理**：只有在代理和直连都不通时才让这个源冷却 60 秒，过后自动重试代理，代理恢复了自己就好，不用重启启动器',
-          '**报错说人话**：「连接超时（直连被网络阻断，试试开代理/VPN）」「连接被拒绝（代理/VPN 没开，或端口已经换了？）」「域名解析失败（DNS 异常）」，不再是干巴巴一句 fetch failed'
-        ]
-      },
-      {
-        icon: 'i-list',
-        title: '新增 · 整合包 / 资源包 / 光影包 / 数据包：先选版本，再安装',
-        items: [
-          '**四类资源的「安装」都先进版本页**：以前点安装直接抓这个项目的最新文件，想装旧版只能认命；现在整合包、资源包、光影包、数据包都会先打开一整页的版本选择，跟 MOD 的版本页是同一套版面',
-          '**整页 = 项目卡 + 版本标签条 + 折叠的文件列表**：顶上是项目卡（图标、名称、分类标签、简介、下载量 / 更新时间 / 文件数）；中间一条「全部 9 / 26.3 3 / 26.2 2 …」按游戏版本筛；下面按 MC 版本折叠分组，组标题右边写「N 个文件」',
-          '**进来时全部收起，点哪个版本才铺开**：每个文件一行，写明版本号、文件名、大小、下载次数、更新时间；不会一进来就甩出上百行',
-          '**点哪个版本就装哪个**：整合包按选中的那个版本安装（不再「总是最新」）；资源包 / 光影 / 数据包把选中的那一个文件直接落盘 —— 行标题就是版本号或文件名，点之前能看清装的是哪一版',
-          '**按钮文案跟着类型变**：`安装整合包` / `安装资源包` / `安装光影` / `装入存档` —— 数据包点下去直接进上一页选好的那个存档，页面顶部还有一条提示写着「以下是该项目的『数据包』版本」',
-          '**MOD 那一页没动**：模组仍按加载器（Fabric / Forge / NeoForge / Quilt）分组、默认展开，只有这四类资源改成按游戏版本分组，别被「统一」掉',
-          '**版本标签条和折叠状态各记各的**：换项目、换类型都会重置成「全部 + 全收起」，不会带着上一次的筛选看新项目时误以为没文件'
+        "icon": "i-zap",
+        "title": "改进 · 诊断与小细节",
+        "items": [
+          "**崩溃报告只读开头**：诊断卡读崩溃报告改成只读开头 256KB（异常栈和摘要都在开头），整份读进来会被超大日志撑爆内存；超长时报告里会写明截断大小",
+          "**社区按钮不再写错提示**：侧栏社区按钮单独绑定，tooltip 改成实际行为「在线论坛 · 启动器内打开」，不再说点击跳浏览器",
+          "**公告跟着版本走**：这次的改动写进 1.5-pre1 的更新公告，第一次用新版本启动会自动弹一次，设置 → 版本更新里随时能回看"
         ]
       }
     ]
@@ -12449,6 +12941,82 @@ ipcMain.handle('diag:game', async (_e, p) => {
     return { ok: true, diag: await diagnoseGameCrash(config.gameDir, p && p.instance, p && p.report, !!(p && p.logOnly)) };
   } catch (e) { return { ok: false, error: e.message }; }
 });
+/* 诊断页「导出崩溃日志」：把当前实例的崩溃报告 + 游戏日志 + 一段诊断摘要打成一个 zip，
+   方便用户提 Issue 时一次性附上（诊断页顶部提示就是引导这么做的）。只读取文件、不联网。 */
+ipcMain.handle('diag:export-log', async (_e, p) => {
+  try {
+    const instance = p && p.instance ? String(p.instance) : '';
+    const files = [];
+    const addText = (name, text) => { if (text && String(text).trim()) files.push({ name, data: String(text) }); };
+    /* 1) 崩溃报告（当前实例 / 全局，全部带上，最多 20 份，避免打包过大） */
+    const reports = listCrashReports(config.gameDir, instance).slice(0, 20);
+    for (let i = 0; i < reports.length; i++) {
+      try {
+        /* 只读开头 256KB：崩溃栈与摘要在开头，整份读进来会被超大报告撑爆内存 */
+        const txt = await readFileHead(reports[i].path, 256000);
+        addText('crash-reports/' + path.basename(reports[i].path), txt);
+      } catch (_) {}
+    }
+    /* 2) 游戏日志：latest.log + debug.log（都在实例目录或全局 gameDir，读尾部即可） */
+    const roots = [];
+    if (instance && safeInstanceDir(instance)) {
+      const vd = path.join(config.gameDir, 'versions', instance);
+      try { if (fs.statSync(vd).isDirectory()) roots.push({ dir: vd, tag: 'instance' }); } catch (_) {}
+    }
+    roots.push({ dir: config.gameDir, tag: 'global' });
+    for (const root of roots) {
+      for (const logName of ['latest.log', 'debug.log']) {
+        const lp = path.join(root.dir, 'logs', logName);
+        try {
+          if (fs.statSync(lp).isFile()) addText('logs/' + root.tag + '-' + logName, await readLogTail(lp));
+        } catch (_) {}
+      }
+    }
+    if (!files.length) return { ok: false, error: '没有找到可导出的崩溃报告或游戏日志' };
+    /* 3) 诊断摘要：先跑一次内置规则，把结论写进 README，收到包里就能直接看 */
+    let summary = '';
+    try {
+      const dg = await diagnoseGameCrash(config.gameDir, instance, '', false);
+      summary = 'XLC 启动器 · 崩溃日志导出\n' +
+        '============================\n' +
+        '导出时间: ' + new Date().toLocaleString() + '\n' +
+        '启动器版本: ' + APP_VERSION + '\n' +
+        '实例: ' + (instance || '（全局 / 默认）') + '\n' +
+        '报告份数: ' + reports.length + '\n\n';
+      if (dg && dg.found) {
+        summary += '【初诊结论】\n' + (dg.headline ? '标题: ' + dg.headline + '\n' : '') +
+          (dg.rules && dg.rules.length
+            ? dg.rules.map(r => '- [' + (r.tier === 'sure' ? '确定' : '疑似') + '] ' + r.title + '：' + r.why + '\n  建议: ' + r.fix).join('\n')
+            : '- 内置规则未识别到明确原因，可把日志发给维护者分析') + '\n';
+        if (dg.javaNeed) summary += '需要 Java: ' + dg.javaNeed + '\n';
+        if (dg.modsInvolved && dg.modsInvolved.length) summary += '涉及 MOD: ' + dg.modsInvolved.join('、') + '\n';
+      } else {
+        summary += '（本次未诊断出结果，请直接看崩溃报告与日志原文）\n';
+      }
+      summary += '\n本 zip 内文件均为原始日志，未做脱敏；对外发布前请自行确认没有敏感信息。\n';
+    } catch (_) {}
+    addText('诊断摘要.txt', summary);
+    const buf = buildZip(files);
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '-');
+    const safeInst = (instance || 'global').replace(/[\\/:*?"<>|]/g, '_').slice(0, 40);
+    const defName = 'XLC-崩溃日志-' + safeInst + '-' + stamp + '.zip';
+    let dest;
+    if (SMOKE_SAVE_MODE === 'cancel') return { ok: false, canceled: true };
+    if (SMOKE_SAVE_MODE === 'path' && SMOKE_SAVE_PATH) dest = SMOKE_SAVE_PATH;
+    else {
+      const r = await dialog.showSaveDialog({
+        title: '导出崩溃日志', defaultPath: defName,
+        filters: [{ name: 'ZIP 压缩包', extensions: ['zip'] }]
+      });
+      if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+      dest = r.filePath;
+    }
+    await fsp.mkdir(path.dirname(dest), { recursive: true });
+    await fsp.writeFile(dest, buf);
+    logLine('[diag] 崩溃日志已导出: ' + dest + '（' + files.length + ' 个文件）');
+    return { ok: true, path: dest, files: files.length, bytes: buf.length };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
 ipcMain.handle('diag:ai', async (_e, p) => {
   try {
     const text = await aiDiagnose(String(p.excerpt || ''), p.rules || []);
@@ -12456,116 +13024,350 @@ ipcMain.handle('diag:ai', async (_e, p) => {
   } catch (e) { return { ok: false, error: e.message }; }
 });
 
-/* ================= 反馈页：把仓库 Issue 按处理状态分组 =================
- * 界面（侧边栏「反馈」）不再直接甩浏览器，而是先给一页「正在处理 / 等待处理 / 等待 /
- * 已完成 / 已忽略 / 重复」的汇总，和 PCL CE 的反馈页一个路数；要看全部或提交新反馈
- * 再点按钮去 GitHub。
- * GitHub 未登录接口限流 60 次/小时，所以结果在内存里缓存 10 分钟（点「刷新」可强制重取）。 */
-const FB_CORE = require('./src/feedback-core');
-const GH_ISSUES_API = 'https://api.github.com/repos/byzgdneo2/XLC-Launcher/issues?state=all&per_page=100&sort=updated&direction=desc';
-/* 未登录 60 次/小时的限流下，最多翻 5 页（500 条）——再多既慢又容易把配额用光。
-   翻页走 GitHub 返回的 Link: rel="next"，不自己拼 page 参数。 */
-const FB_MAX_PAGES = 5;
-const FB_CACHE_MS = 10 * 60 * 1000;
-let feedbackCache = { at: 0, data: null };
-ipcMain.handle('feedback:list', async (_e, p) => {
-  const force = !!(p && p.force);
-  if (!force && feedbackCache.data && Date.now() - feedbackCache.at < FB_CACHE_MS) {
-    return Object.assign({}, feedbackCache.data, { cached: true });
-  }
+/* ================= 社区（论坛） =================
+ * 侧边栏「社区」= 论坛 + 问题反馈标签页。原来的「反馈」（读 GitHub Issues）和
+ * 「新功能投票」（读 GitHub Discussions）两页已删除，反馈并进这里的表单。
+ *
+ * 账号：邮箱 + 验证码 + 昵称，注册一次写 XLC数据/community/account.json。
+ * ⚠️ 目前没有后端：验证码由本机生成并直接回给界面（demo 模式，界面上会明说）。
+ *    接上真实邮件服务时，只要把 send-code 的 demo 分支换成请求服务端，
+ *    其余流程（校验、限频、发帖）都不用动。
+ * 帖子：XLC数据/community/posts.json，单文件足够（几百条也就几 MB）。
+ * 正文按 Markdown 渲染（复用 md-core），渲染前过 sanitizeHtml —— 内容是用户输入。
+ */
+const CM = require('./src/community-core');
+const CM_DIR = path.join(DATA_DIR, 'community');
+const CM_ACCOUNT_FILE = path.join(CM_DIR, 'account.json');
+const CM_POSTS_FILE = path.join(CM_DIR, 'posts.json');
+
+/* 反馈直达 GitHub 议题：token 只从运行时读取，绝不写进源码（会被 GitHub 密文扫描拦下推送）。
+ * 两个来源（任选其一）：
+ *   ① 环境变量 XLC_GH_ISSUE_TOKEN
+ *   ② 数据目录里的 XLC数据/community/gh-token.txt（一行，别提交、别发给别人）
+ * 没有 token 时自动降级：帖子照存本地，反馈给一条预填好的议题链接，不挡提交。
+ * QA / 冒烟环境（LMC_SMOKE_UI_JS 存在或 XLC_NO_GH=1）一律跳过，避免测试期真建议题。 */
+const GH_ISSUE_REPO = 'byzgdneo2/XLC-Launcher';
+const GH_TOKEN_FILE = path.join(DATA_DIR, 'community', 'gh-token.txt');
+function loadGithubIssueToken() {
   try {
-    /* 原来只取第一页 100 条：Issue 超过 100 之后更早的条目静默消失，「共 N 条」也只是本页条数（审计 F7）。
-       现在顺着 Link: rel="next" 翻页，最多 5 页；返回 truncated 表示「还有更多没取」，
-       界面据此显示「已加载最近 N 条」而不是谎报总数。 */
-    let url = GH_ISSUES_API;
-    const all = [];
-    let pages = 0, more = false;
-    while (url && pages < FB_MAX_PAGES) {
-      const r = await netFetch(url, {
-        method: 'GET',
-        headers: {
-          'Accept': 'application/vnd.github+json',
-          'User-Agent': 'XLC-Launcher/' + APP_VERSION
-        }
-      }, 12000);
-      if (!r.ok) {
-        if (pages === 0) {
-          const why = (r.status === 403 || r.status === 429)
-            ? 'GitHub 接口限流了（未登录每小时 60 次），过一会儿再试'
-            : 'GitHub 返回 HTTP ' + r.status;
-          return { ok: false, error: why + '。也可以点「在 GitHub 查看全部」直接看网页。' };
-        }
-        logLine('[feedback] 第 ' + (pages + 1) + ' 页取回失败（HTTP ' + r.status + '），只展示已拿到的 ' + all.length + ' 条');
-        break;
-      }
-      const part = await r.json();
-      if (!Array.isArray(part)) break;
-      all.push(...part);
-      pages++;
-      const link = (r.headers && (r.headers.get('link') || r.headers.get('Link'))) || '';
-      const m = link.match(/<([^>]+)>\s*;\s*rel="next"/i);
-      url = (m && part.length) ? m[1] : '';
-      more = !!url;
-      if (part.length < 100) { url = ''; more = false; }
+    if (process.env.XLC_GH_ISSUE_TOKEN) return String(process.env.XLC_GH_ISSUE_TOKEN).trim();
+    return fs.readFileSync(GH_TOKEN_FILE, 'utf8').trim();
+  } catch (_) { return ''; }
+}
+const GH_ISSUE_TOKEN = loadGithubIssueToken();
+const GH_ISSUE_OFF = !GH_ISSUE_TOKEN || !!process.env.LMC_SMOKE_UI_JS || process.env.XLC_NO_GH === '1';
+
+/* POST /repos/{repo}/issues。成功返回 html_url；失败静默返回空串（本地帖子照存，不挡提交）。 */
+async function ghCreateIssue(post, acc, osMod) {
+  try {
+    const r = await netFetch('https://api.github.com/repos/' + GH_ISSUE_REPO + '/issues', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + GH_ISSUE_TOKEN,
+        'Accept': 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+        'User-Agent': 'XLC-Launcher/' + APP_VERSION
+      },
+      body: JSON.stringify({
+        title: CM.issueTitle(post.cat, post.title),
+        body: CM.issueBody({
+          type: post.type, subcat: post.subcat,
+          version: APP_VERSION,
+          os: osMod.platform() + ' ' + osMod.release(),
+          nick: acc && acc.nick,
+          body: post.body
+        })
+      })
+    }, 12000);
+    if (!r || r.status !== 201) {
+      logLine('[community] GitHub 议题创建失败：HTTP ' + (r ? r.status : '无响应'));
+      return '';
     }
-    const sum = FB_CORE.feedbackSummarize(all);
-    const data = {
-      ok: true, fetchedAt: Date.now(), total: sum.total, groups: sum.groups,
-      pages, truncated: more, repo: 'byzgdneo2/XLC-Launcher'
-    };
-    feedbackCache = { at: Date.now(), data };
-    return data;
+    const j = await r.json().catch(() => null);
+    return (j && j.html_url) || '';
   } catch (e) {
+    logLine('[community] GitHub 议题创建异常：' + (e.message || e));
+    return '';
+  }
+}
+
+function cmRead(file, dflt) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return dflt; }
+}
+function cmWrite(file, data) {
+  try {
+    fs.mkdirSync(CM_DIR, { recursive: true });
+    const tmp = file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
+    fs.renameSync(tmp, file);          /* 先写临时文件再改名：写到一半断电能保住旧文件 */
+    return true;
+  } catch (e) { logLine('[community] 写入失败：' + e.message); return false; }
+}
+function cmAccount() {
+  const a = cmRead(CM_ACCOUNT_FILE, null);
+  if (!a || !a.nick || !a.email) return null;
+  return a;
+}
+function cmPublicAccount(a) {
+  return a ? { nick: a.nick, role: a.role || 'user', email: a.email, createdAt: a.createdAt } : null;
+}
+
+/* 第一篇系统帖：不用假数据撑场面，但也不能让新用户进来只看到空白 */
+const CM_WELCOME = [
+  '这里是玩家之间的交流区，也是反馈的入口。发帖前先在右上角搜一下，避免重复。',
+  '',
+  '- **问题反馈**：启动失败、崩溃、下载卡住 —— 写清复现步骤、期望结果和实际结果，越具体越容易定位。',
+  '- **功能建议**：想要什么功能、为什么需要它，说清楚使用场景比「加个功能」有用得多。',
+  '- **闲聊讨论**：版本、模组、服务器，随便聊。',
+  '',
+  '> 请不要在公开帖里放手机号、QQ、微信等联系方式；广告与人身攻击会被删除。'
+].join('\n');
+
+function cmPosts() {
+  let posts = cmRead(CM_POSTS_FILE, null);
+  if (Array.isArray(posts)) return posts;
+  const now = Date.now();
+  posts = [{
+    id: 1, cat: 'notice', type: '', subcat: '',
+    title: '欢迎来到 XLC 社区', body: CM_WELCOME,
+    author: { nick: 'XLC 团队', role: 'admin' },
+    createdAt: now, lastActive: now, pinned: 1, featured: 1,
+    replyCount: 0, likes: [], views: 1, replies: []
+  }];
+  cmWrite(CM_POSTS_FILE, posts);
+  return posts;
+}
+
+let cmPending = null;        /* 待验证的注册：{ email, salt, hash, expire, tries, sentAt } */
+let cmLastPostAt = 0;        /* 发帖限频（单账号）：60 秒 */
+let cmLastReplyAt = 0;       /* 回复限频：20 秒 */
+const cmViewAt = new Map();  /* 帖子 id → 上次计浏览的时间（同一帖 10 分钟只 +1） */
+
+ipcMain.handle('community:state', () => {
+  const acc = cmAccount();
+  return {
+    ok: true,
+    account: cmPublicAccount(acc),
+    needsRegister: !acc,
+    /* 分类表由主进程下发：界面不另写一份，改文案只改 community-core.js */
+    meta: { cats: CM.CM_CATS, types: CM.FB_TYPES, subcats: CM.FB_SUBCATS }
+  };
+});
+
+/* 发验证码。demo=true 表示「本机生成、直接回给界面」，界面上要显示成演示模式 */
+ipcMain.handle('community:send-code', (_e, p) => {
+  const email = String((p && p.email) || '').trim().toLowerCase();
+  if (!CM.validEmail(email)) return { ok: false, error: '邮箱格式不对，检查一下 @ 前后' };
+  if (cmPending && Date.now() - cmPending.sentAt < 60 * 1000) {
+    const wait = Math.ceil((60 * 1000 - (Date.now() - cmPending.sentAt)) / 1000);
+    return { ok: false, error: '验证码一分钟只能发一次，' + wait + ' 秒后再试', wait };
+  }
+  const code = CM.makeCode();
+  const salt = crypto.randomBytes(8).toString('hex');
+  cmPending = {
+    email, salt, sentAt: Date.now(), expire: Date.now() + 10 * 60 * 1000, tries: 0,
+    hash: crypto.createHash('sha256').update(code + salt).digest('hex')
+  };
+  logLine('[community] 生成验证码（演示模式：未接邮件服务，code=' + code + '）');
+  return { ok: true, demo: true, code, expireIn: 600 };
+});
+
+ipcMain.handle('community:register', (_e, p) => {
+  const email = String((p && p.email) || '').trim().toLowerCase();
+  const code = String((p && p.code) || '').trim();
+  const nick = String((p && p.nick) || '').trim();
+  if (!CM.validEmail(email)) return { ok: false, error: '邮箱格式不对' };
+  if (!CM.validNick(nick)) return { ok: false, error: '昵称 2~12 个字，只能用中英文、数字、下划线和减号' };
+  if (!CM.validCode(code)) return { ok: false, error: '验证码是 6 位数字' };
+  if (!cmPending || cmPending.email !== email) return { ok: false, error: '请先点「发送验证码」' };
+  if (Date.now() > cmPending.expire) return { ok: false, error: '验证码过期了，重新发一次' };
+  if (cmPending.tries >= 5) return { ok: false, error: '验证码错太多次了，重新发一次' };
+  const hash = crypto.createHash('sha256').update(code + cmPending.salt).digest('hex');
+  if (hash !== cmPending.hash) {
+    cmPending.tries++;
+    return { ok: false, error: '验证码不对' };
+  }
+  const account = { email, nick, role: 'user', createdAt: Date.now() };
+  if (!cmWrite(CM_ACCOUNT_FILE, account)) return { ok: false, error: '账号写入失败，检查数据目录权限' };
+  cmPending = null;
+  cmPosts();                                   /* 顺手把欢迎帖建好 */
+  logLine('[community] 注册成功：' + nick);
+  return { ok: true, account: cmPublicAccount(account) };
+});
+
+ipcMain.handle('community:logout', () => {
+  try { fs.unlinkSync(CM_ACCOUNT_FILE); } catch (_) {}
+  cmPending = null;
+  return { ok: true };
+});
+
+ipcMain.handle('community:list', (_e, p) => {
+  const o = p || {};
+  try {
+    const posts = cmPosts();
+    const now = Date.now();
+    const list = CM.filterPosts(posts, {
+      q: o.q, cat: o.cat || 'all', sort: o.sort || 'active', featuredOnly: !!o.featuredOnly
+    });
     return {
-      ok: false,
-      error: '取不到反馈列表：' + ((e && e.message) ? e.message : String(e)) +
-        '。可以点「在 GitHub 查看全部」直接看网页。'
+      ok: true,
+      account: cmPublicAccount(cmAccount()),
+      stats: CM.summarize(posts, now),
+      active: CM.activeUsers(posts, 12),
+      total: list.length,
+      items: list.slice(0, 60).map(x => CM.toListItem(x, now))
     };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e), items: [] };
   }
 });
 
-/* ---------------- 「新功能投票」页（侧边栏） ----------------
- * 列表来自 GitHub Discussions（https://github.com/byzgdneo2/XLC-Launcher/discussions）。
- * 功能投票用讨论区的投票（Poll）发布：启动器只负责把讨论列表取回来展示，真正投一票
- * 仍然要登录 GitHub 网页 —— 匿名拉不到 Poll 的票数（要 GraphQL 鉴权），所以列表不显示票数，
- * 每一条点开都会落到对应讨论页。限流与缓存策略与反馈页一致（未登录 60 次/小时，缓存 10 分钟）。 */
-const VT_CORE = require('./src/vote-core');
-const GH_DISC_API = 'https://api.github.com/repos/byzgdneo2/XLC-Launcher/discussions?per_page=50';
-const VT_CACHE_MS = 10 * 60 * 1000;
-let voteCache = { at: 0, data: null };
-ipcMain.handle('vote:list', async (_e, p) => {
-  const force = !!(p && p.force);
-  if (!force && voteCache.data && Date.now() - voteCache.at < VT_CACHE_MS) {
-    return Object.assign({}, voteCache.data, { cached: true });
-  }
+ipcMain.handle('community:detail', (_e, p) => {
+  const id = Number(p && p.id);
   try {
-    const r = await netFetch(GH_DISC_API, {
-      method: 'GET',
-      headers: {
-        'Accept': 'application/vnd.github+json',
-        'User-Agent': 'XLC-Launcher/' + APP_VERSION
-      }
-    }, 12000);
-    if (!r.ok) {
-      const why = (r.status === 403 || r.status === 429)
-        ? 'GitHub 接口限流了（未登录每小时 60 次），过一会儿再试'
-        : 'GitHub 返回 HTTP ' + r.status;
-      return { ok: false, error: why + '。也可以点「在 GitHub 查看全部」直接看网页。' };
+    const posts = cmPosts();
+    const post = posts.find(x => x.id === id && !x.deletedAt);
+    if (!post) return { ok: false, error: '帖子不存在或已被删除' };
+    const acc = cmAccount();
+    /* 浏览数：同一帖 10 分钟内只 +1，避免每次点开都算一次 */
+    const last = cmViewAt.get(id) || 0;
+    if (Date.now() - last > 10 * 60 * 1000) {
+      post.views = (Number(post.views) || 0) + 1;
+      cmViewAt.set(id, Date.now());
+      cmWrite(CM_POSTS_FILE, posts);
     }
-    const arr = await r.json();
-    const sum = VT_CORE.voteSummarize(arr);
-    const data = {
-      ok: true, fetchedAt: Date.now(), total: sum.total, polls: sum.polls,
-      items: sum.items, repo: 'byzgdneo2/XLC-Launcher'
-    };
-    voteCache = { at: Date.now(), data };
-    return data;
-  } catch (e) {
     return {
-      ok: false,
-      error: '取不到投票列表：' + ((e && e.message) ? e.message : String(e)) +
-        '。可以点「在 GitHub 查看全部」直接看网页。'
+      ok: true,
+      post: {
+        id: post.id,
+        cat: post.cat,
+        catName: CM.catName(post.cat),
+        typeName: post.type ? CM.typeName(post.type) : '',
+        subcatName: post.subcat ? CM.subcatName(post.subcat) : '',
+        title: post.title,
+        bodyHtml: sanitizeHtml(mdToHtml(post.body || '')),
+        author: { nick: (post.author && post.author.nick) || '匿名', role: (post.author && post.author.role) || 'user' },
+        createdAt: post.createdAt,
+        ago: CM.ago(post.createdAt),
+        pinned: post.pinned ? 1 : 0,
+        featured: post.featured ? 1 : 0,
+        locked: post.locked ? 1 : 0,
+        views: Number(post.views) || 0,
+        issueUrl: post.issueUrl || '',
+        likes: (post.likes || []).length,
+        liked: acc ? (post.likes || []).indexOf(acc.nick) >= 0 : false,
+        mine: acc ? post.author && post.author.nick === acc.nick : false,
+        replies: (post.replies || []).filter(r => !r.deletedAt).map((r, i) => ({
+          id: r.id, floor: i + 1, nick: r.nick, body: r.body,
+          ago: CM.ago(r.createdAt), createdAt: r.createdAt,
+          mine: acc ? r.nick === acc.nick : false
+        }))
+      }
     };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
+  }
+});
+
+ipcMain.handle('community:create', async (_e, p) => {
+  const o = p || {};
+  const acc = cmAccount();
+  if (!acc) return { ok: false, error: '请先注册社区账号', needRegister: true };
+  const title = String(o.title || '').trim();
+  const body = String(o.body || '').trim();
+  if (!CM.validTitle(title)) return { ok: false, error: '标题 4~60 个字' };
+  if (!CM.validBody(body, 8000)) return { ok: false, error: '正文不能为空，且不超过 8000 字' };
+  const wait = 60 * 1000 - (Date.now() - cmLastPostAt);
+  if (cmLastPostAt && wait > 0) return { ok: false, error: '发得太快了，' + Math.ceil(wait / 1000) + ' 秒后再试' };
+  try {
+    const posts = cmPosts();
+    const id = posts.reduce((m, x) => Math.max(m, Number(x.id) || 0), 0) + 1;
+    const now = Date.now();
+    const cat = CM.CM_CATS.some(c => c.key === o.cat) ? o.cat : 'chat';
+    posts.unshift({
+      id, cat,
+      type: String(o.type || ''), subcat: String(o.subcat || ''),
+      title, body,
+      author: { nick: acc.nick, role: acc.role || 'user' },
+      createdAt: now, lastActive: now,
+      pinned: 0, featured: 0, replyCount: 0, likes: [], views: 0, replies: []
+    });
+    if (!cmWrite(CM_POSTS_FILE, posts)) return { ok: false, error: '保存失败，检查数据目录权限' };
+    cmLastPostAt = Date.now();
+    /* 反馈表单提交 → 同步建 GitHub 议题；失败不挡提交，本地帖子照常 */
+    let issueUrl = '';
+    if (!GH_ISSUE_OFF && o.fromFeedback) {
+      issueUrl = await ghCreateIssue(posts[0], acc, require('os'));
+      if (issueUrl) {
+        posts[0].issueUrl = issueUrl;
+        cmWrite(CM_POSTS_FILE, posts);
+      }
+    }
+    return { ok: true, id, issueUrl };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
+  }
+});
+
+ipcMain.handle('community:reply', (_e, p) => {
+  const o = p || {};
+  const acc = cmAccount();
+  if (!acc) return { ok: false, error: '请先注册社区账号', needRegister: true };
+  const body = String(o.body || '').trim();
+  if (!CM.validBody(body, 3000)) return { ok: false, error: '回复不能为空，且不超过 3000 字' };
+  const wait = 20 * 1000 - (Date.now() - cmLastReplyAt);
+  if (cmLastReplyAt && wait > 0) return { ok: false, error: '回复得太快了，' + Math.ceil(wait / 1000) + ' 秒后再试' };
+  try {
+    const posts = cmPosts();
+    const post = posts.find(x => x.id === Number(o.id) && !x.deletedAt);
+    if (!post) return { ok: false, error: '帖子不存在' };
+    if (post.locked) return { ok: false, error: '这个帖子已关闭回复' };
+    post.replies = Array.isArray(post.replies) ? post.replies : [];
+    post.replies.push({
+      id: (post.replies.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0) || 0) + 1,
+      nick: acc.nick, body, createdAt: Date.now()
+    });
+    post.replyCount = post.replies.length;
+    post.lastActive = Date.now();
+    if (!cmWrite(CM_POSTS_FILE, posts)) return { ok: false, error: '保存失败，检查数据目录权限' };
+    cmLastReplyAt = Date.now();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
+  }
+});
+
+ipcMain.handle('community:like', (_e, p) => {
+  const acc = cmAccount();
+  if (!acc) return { ok: false, error: '请先注册社区账号', needRegister: true };
+  try {
+    const posts = cmPosts();
+    const post = posts.find(x => x.id === Number(p && p.id) && !x.deletedAt);
+    if (!post) return { ok: false, error: '帖子不存在' };
+    post.likes = Array.isArray(post.likes) ? post.likes : [];
+    const i = post.likes.indexOf(acc.nick);
+    if (i >= 0) post.likes.splice(i, 1); else post.likes.push(acc.nick);
+    cmWrite(CM_POSTS_FILE, posts);
+    return { ok: true, liked: i < 0, likes: post.likes.length };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
+  }
+});
+
+ipcMain.handle('community:delete', (_e, p) => {
+  const acc = cmAccount();
+  if (!acc) return { ok: false, error: '请先注册社区账号', needRegister: true };
+  try {
+    const posts = cmPosts();
+    const post = posts.find(x => x.id === Number(p && p.id) && !x.deletedAt);
+    if (!post) return { ok: false, error: '帖子不存在' };
+    const mine = post.author && post.author.nick === acc.nick;
+    if (!mine && acc.role !== 'admin') return { ok: false, error: '只能删自己的帖子' };
+    post.deletedAt = Date.now();
+    cmWrite(CM_POSTS_FILE, posts);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
   }
 });
 
@@ -13199,16 +14001,7 @@ ipcMain.handle('skinlib:add-png', (_e, p) => {
    用户自填的 URL 理论上可控，但下载会走 netFetch + 系统代理，拦一层成本极低，
    也避免「填个内网服务地址探一探」的轻微 SSRF 面。 */
 function skinUrlHostBlocked(host) {
-  const h = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');  /* 剥掉 IPv6 方括号 */
-  if (!h) return true;
-  if (h === 'localhost' || h === 'localhost.localdomain' || h === '127.0.0.1' ||
-      h === '0.0.0.0' || h === '169.254.169.254' || h === '::1') return true;
-  if (h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return true;
-  if (/^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) || /^0\./.test(h)) return true;
-  if (/^172\.(1[6-9]|2[0-9]|3[01])\./.test(h)) return true;                       /* 172.16/12 */
-  if (/^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\./.test(h)) return true;      /* 运营商级 NAT 100.64/10 */
-  if (/^fe80:/i.test(h) || /^f[cd][0-9a-f]{2}:/i.test(h)) return true;             /* IPv6 链路本地 / 唯一本地 */
-  return false;
+  return WG_CORE.internalHost(host);
 }
 ipcMain.handle('skinlib:import-url', async (_e, p) => {
   const url = String((p && p.url) || '').trim();
@@ -15359,7 +16152,7 @@ function createWindow() {
   win.once('ready-to-show', () => {
     closeSplash();
     /* 自测进程不显示窗口（见 HEADLESS 注释）：桌面不弹窗，测试照样跑 */
-    if (!HEADLESS && win && !win.isDestroyed()) {
+    if ((!HEADLESS || process.env.LMC_SMOKE_SHOW === '1') && win && !win.isDestroyed()) {
       if (!win.isVisible()) logLine('[win] ready-to-show 兜底显示');
       win.show();
     }
@@ -15562,7 +16355,29 @@ if (!gotLock) {
         const src = fs.readFileSync(file, 'utf8');
         const r = await wc.executeJavaScript('(async () => {\n' + src + '\n})()', true);
         const lines = (r && r.lines) || [];
+        if (r && r.guestPng) {
+          try {
+            fs.mkdirSync(path.join(__dirname, 'qa', 'out'), { recursive: true });
+            fs.writeFileSync(path.join(__dirname, 'qa', 'out', 'community-guest.png'), Buffer.from(r.guestPng, 'base64'));
+          } catch (_) {}
+        }
         for (const l of lines) console.log(l);
+        /* QA 截图：LMC_SMOKE_SHOT=<png 路径> —— 只给测试用，正常启动不触发 */
+        if (process.env.LMC_SMOKE_SHOT) {
+          try {
+            /* 隐藏窗口的合成器会攒帧：临时把窗口显示出来抓完再藏，才拿得到当前画面 */
+            try { if (win && !win.isDestroyed()) { win.showInactive(); } } catch (_) {}
+            try { wc.invalidate(); } catch (_) {}
+            await new Promise(r => setTimeout(r, 500));
+            let img = await wc.capturePage();
+            await new Promise(r => setTimeout(r, 600));
+            img = await wc.capturePage();
+            fs.mkdirSync(path.join(__dirname, 'qa', 'out'), { recursive: true });
+            fs.writeFileSync(process.env.LMC_SMOKE_SHOT, img.toPNG());
+            try { if (win && !win.isDestroyed() && HEADLESS) win.hide(); } catch (_) {}
+            console.log('[UI-JS] shot → ' + process.env.LMC_SMOKE_SHOT);
+          } catch (_) {}
+        }
         const pass = !!(r && r.ok);
         const summary = '[UI-JS] ' + (pass ? 'PASS' : 'FAIL') + ' · ' + ((r && r.summary) || '');
         console.log(summary);

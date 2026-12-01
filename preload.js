@@ -16,6 +16,9 @@ contextBridge.exposeInMainWorld('lmc', {
   scan: () => ipcRenderer.invoke('dir:scan'),
   savesList: () => ipcRenderer.invoke('saves:list'),
   savesPreview: (p) => ipcRenderer.invoke('saves:preview', p),
+  worldsList: (p) => ipcRenderer.invoke('worlds:list', p),
+  worldPreview: (p) => ipcRenderer.invoke('world:preview', p),
+  worldCancel: () => ipcRenderer.invoke('world:cancel'),
   savesDelete: (p) => ipcRenderer.invoke('saves:delete', p),
   /* 内置插件「存档备份」：备份 / 列表 / 恢复 / 打开备份目录 / 全部备份 */
   savesBackup: (p) => ipcRenderer.invoke('saves:backup', p),
@@ -90,6 +93,12 @@ contextBridge.exposeInMainWorld('lmc', {
   modsList: (p) => ipcRenderer.invoke('mods:list', p),
   modsEnrich: (p) => ipcRenderer.invoke('mods:enrich', p),
   openUrl: (u) => ipcRenderer.invoke('shell:open-external', u),
+  communityMount: (b) => ipcRenderer.invoke('community:mount', b),
+  communityHide: () => ipcRenderer.invoke('community:hide'),
+  communityReload: () => ipcRenderer.invoke('community:reload'),
+  communityWebState: () => ipcRenderer.invoke('community:web-state'),
+  communityMountedCount: () => ipcRenderer.invoke('community:mounted-count'),
+  communityShotGuest: () => ipcRenderer.invoke('community:shot-guest'),
   mpStatus: () => ipcRenderer.invoke('mp:status'),
   mpDownload: () => ipcRenderer.invoke('mp:download'),
   mpStart: () => ipcRenderer.invoke('mp:start'),
@@ -112,11 +121,19 @@ contextBridge.exposeInMainWorld('lmc', {
   diagLauncher: () => ipcRenderer.invoke('diag:launcher'),
   diagReports: (p) => ipcRenderer.invoke('diag:reports', p),
   diagGame: (p) => ipcRenderer.invoke('diag:game', p),
+  diagExportLog: (p) => ipcRenderer.invoke('diag:export-log', p),
   diagAi: (p) => ipcRenderer.invoke('diag:ai', p),
-  /* 反馈页：仓库 Issue 按处理状态分组（force=true 表示忽略 10 分钟缓存，强制重取） */
-  feedbackList: (p) => ipcRenderer.invoke('feedback:list', p),
-  /* 新功能投票页：GitHub Discussions 列表（force=true 强制重取，缓存同样 10 分钟） */
-  voteList: (p) => ipcRenderer.invoke('vote:list', p),
+  /* 社区（论坛 + 问题反馈）：账号走本机 community/account.json，帖子在 community/posts.json */
+  communityState: () => ipcRenderer.invoke('community:state'),
+  communitySendCode: (p) => ipcRenderer.invoke('community:send-code', p),
+  communityRegister: (p) => ipcRenderer.invoke('community:register', p),
+  communityLogout: () => ipcRenderer.invoke('community:logout'),
+  communityList: (p) => ipcRenderer.invoke('community:list', p),
+  communityDetail: (p) => ipcRenderer.invoke('community:detail', p),
+  communityCreate: (p) => ipcRenderer.invoke('community:create', p),
+  communityReply: (p) => ipcRenderer.invoke('community:reply', p),
+  communityLike: (p) => ipcRenderer.invoke('community:like', p),
+  communityDelete: (p) => ipcRenderer.invoke('community:delete', p),
   accountList: () => ipcRenderer.invoke('account:list'),
   accountAdd: (p) => ipcRenderer.invoke('account:add', p),
   accountSwitch: (p) => ipcRenderer.invoke('account:switch', p),
@@ -217,7 +234,9 @@ contextBridge.exposeInMainWorld('lmc', {
       'update:progress', 'update:available', 'account:ms-progress', 'plugin:cfg-changed',
       'translator:progress', 'translator:drop', 'repair:progress',
       /* 内置插件「存档备份 / 模组清单对齐」的推送（自动备份完成 / 收到好友清单） */
-      'backup:auto-done', 'modlist:received'
+      'backup:auto-done', 'modlist:received',
+      /* 世界 3D 预览（BlueMap）渲染进度 */
+      'world:progress'
     ];
     if (!ON_CHANNELS.includes(channel)) throw new Error('不允许订阅 IPC 通道: ' + channel);
     if (typeof cb !== 'function') throw new Error('on() 需要一个回调函数');
