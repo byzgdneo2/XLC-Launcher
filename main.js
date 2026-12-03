@@ -161,7 +161,7 @@ try {
    → **1.5-snapshot3（下载页的整合包 / 资源包 / 光影包 / 数据包点「安装」不再直接抓最新版，先进一整页的版本选择（项目卡 + 按游戏版本筛的标签条 + 按 MC 版本折叠的文件列表，进来全收起、点哪个版本装哪个；按钮文案按类型变：安装整合包 / 安装资源包 / 安装光影 / 装入存档，数据包多一条「装进哪个存档」提示；MOD 那一页仍按加载器分组）+ 修下载链：下载页装整合包碰上 CDN 限流（429/503）或代理抖动时不再一路重试到整包失败、最后在 versions 里留个空壳（界面看不到、文件夹里也没有）—— 限流改成退避等待 + 分段立刻降级单线程、临时文件被残留占住能换名重下、装失败清掉空目录；另修「代理抖一次就把该域名永久拉黑成直连」导致 cdn.modrinth.com 连挂 12 次 fetch failed，现在直连兜底成功即恢复走代理、双死才冷却 60 秒，报错也翻成人话）**
    → **1.5-snapshot4（社区入口改用已部署的在线网页：侧栏一点在主窗口内嵌已部署的 XLC 社区网页（不跳浏览器、不弹窗口），注册 / 发帖 / 反馈都在网页上，不再用启动器里那份只存本机的论坛；问题反馈直通 GitHub 议题，提交后自动建 issue（本地带 token 真建、公网降级成预填链接）；游戏设置新增「世界」页签，扫描各实例的世界，点一下用 BlueMap 渲染 3D 地图并在独立窗口里预览）**
    → **1.5-snapshot5（诊断页「游戏崩溃诊断」卡片底部新增绿色的「导出崩溃日志」按钮：把当前实例的崩溃报告、游戏日志与内置初诊结论打成一个 zip 供提 Issue 时附上，纯本地读取、不联网、不耗资源点；另修复上一版社区内嵌网页只露出顶部一截的渲染问题——改用主窗口内的原生视图，视口按容器真实尺寸给定，分类、帖子列表完整显示，切走页面自动移除、外链不弹新窗口）**
-   → **1.5-pre1（1.5 预发布：社区内嵌网页的导航判定与路径白名单统一到 webguard-core，站外链接交系统浏览器、file:// / 内网 / 169.254.169.254 / javascript: 一律拦下；修 26.1-Fabric 起不来 —— 同一 maven artifact 只保留一个版本避免 duplicate classes，实例漏写加载器本体时启动自动补下；崩溃诊断只读报告开头 256KB，超大报告不再撑爆内存）**
+   → **1.5-rc1（1.5 候选版：社区内嵌网页的导航判定与路径白名单统一到 webguard-core，站外链接交系统浏览器、file:// / 内网 / 169.254.169.254 / javascript: 一律拦下；修 26.1-Fabric 起不来 —— 同一 maven artifact 只保留一个版本避免 duplicate classes，实例漏写加载器本体时启动自动补下；崩溃诊断只读报告开头 256KB，超大报告不再撑爆内存；检查更新与下载更新统一改走官网下载页，GitHub 只在官网连不上时兜底；新增 NSIS 向导式安装版 Setup，装机不用手动拷文件）**
   排序规则见 verParts/compareVer：版本号拆成「目标版本 + 阶段」两段比。
    早期 0 系列的预发布（Beta1.0 / Pre1 / RC1）目标版本算 0，任何正式版都盖过它们 ——
    所以 1.0 会让 RC1/Pre/Beta 用户收到更新；而带目标版本号的预发布（1.1-snapshot1）
@@ -170,7 +170,7 @@ try {
    —— 所以 1.1-pre1 比 1.1-snapshot2 新，装快照版的用户能收到这次更新。
    ⚠️ 1.0 老客户端只认「正式版形态」（带 snapshot/beta/pre/rc 的一律当 0 系列），
    要覆盖所有用户只能发这种纯版本号形态。 */
-const APP_VERSION = '1.5-pre1';
+const APP_VERSION = '1.5-rc1';
 
 /* ---------------- 诊断：启动器崩溃捕获 ---------------- */
 /* 同 logLine：自测进程的诊断记录也写到临时目录，不碰用户数据目录里的 boot.json / 崩溃记录 */
@@ -11786,12 +11786,13 @@ async function aiDiagnose(excerpt, rules) {
 }
 
 /* ---------------- 版本更新检测 / 自更新 ----------------
- * 更新源（1.2 起）= GitHub Releases 优先、官方下载页兜底：
- *   ① GitHub Releases（GH_RELEASE_API）：版本、公告、附件全在仓库里，发版即生效；
- *   ② 官方下载页（UPDATE_DEFAULT_URL）：页面里的 XLC-Launcher-<版本>-Setup.exe /
- *      XLC-Launcher-<版本>-portable.exe 是权威来源，版本号从文件名解析（回退页面文案），
- *      同时解析出下载直链与版本说明；返回 JSON（{version, notes, downloads}）同样兼容。
- * GitHub 连不上（被墙 / 限流 / 超时）时自动回退 ②，用户无感。
+ * 更新源（1.5-rc1 起）= 官网优先、GitHub Releases 兜底：
+ *   ① 官方下载页（UPDATE_DEFAULT_URL）：版本、公告、下载直链全在官网，权威来源。
+ *      页面里的 XLC-Launcher-<版本>-Setup.exe / XLC-Launcher-<版本>-portable.exe 从文件名解析版本，
+ *      同时拿到下载直链与版本说明；JSON（{version, notes, downloads}）同样兼容。
+ *   ② GitHub Releases（GH_RELEASE_API）：官网连不上（分享码变更 / 站点维护 / 超时）时才回退，
+ *      版本、公告、附件从仓库读。
+ * 用户要求「检查更新、下载更新都走官网」——所以官网是唯一主源，GitHub 只在官网彻底不可用时兜底。
  * 开发态（未打包）可用环境变量 XLC_UPDATE_URL 指向本地调试页 —— 此时跳过 GitHub，
  * 直接走页面源（保证测试封闭性）。 */
 /* 官网（NEO2 的 WorkBuddy 静态站）：2026-11-13 起整站改成「分享码」访问 —— 页面和网盘直链
@@ -12073,13 +12074,13 @@ function buildUpdateHistory(downloads, current) {
   return list;
 }
 
-/* 正式版更新的「下载通道顺序」：官网网盘优先、GitHub 附件兜底（1.4 正式版起）。
-   检测仍然只走 GitHub —— 它是版本号与公告的唯一来源；这里只决定「包从哪儿下」：
-   · 只有正式版（formal=true）才改道；快照 / 候选版官网通常还没传，维持 GitHub 单通道；
-   · 正式版一律先试官网：官网下载页里挂了同名文件就用页面给的地址，没挂就按网盘目录规则拼
+/* 更新的「下载通道顺序」：官网网盘优先、GitHub 附件兜底（1.5-rc1 起覆盖所有版本）。
+   1.4 起只有正式版改道；用户明确要求「下载更新也用官网」后，快照 / 候选版也一律官网优先。
+   · 一律先试官网：官网下载页里挂了同名文件就用页面给的地址，没挂就按网盘目录规则拼
      （pan/xlc-launcher/<文件名>）—— 页面还没来得及更新也能走官网；
    · 官网这条走不通（404 / 连不上 / 哈希对不上）时，update:download 自动换 alt 里的 GitHub 附件；
      两条都不通才报「下载更新失败」。
+   formal 参数保留仅为兼容自测 / 老调用点，实际总是改道（调用处传 true）。
    official=true 表示「这一项是官网优先的」，officialListed 表示官网页面确实挂着它。
    纯函数（不修改入参），便于离线自测。 */
 function preferOfficialForFormal(downloads, official, formal) {
@@ -12269,7 +12270,7 @@ function updateParserSelfTest() {
     'T16u3 已有分享码不重复追加');
   ok(withSharecode('https://github.com/other/x.exe') === 'https://github.com/other/x.exe',
     'T16u4 别的域名不强行加码');
-  /* 1.4 正式版：正式版更新的下载通道 = 官网优先、GitHub 兜底（检测仍走 GitHub） */
+  /* 1.5-rc1：检查更新、下载更新都走官网；GitHub 只兜底 */
   const ghDl = [{ name: 'XLC-Launcher-' + CV + '-portable.exe',
     url: 'https://github.com/byzgdneo2/XLC-Launcher/releases/download/v' + CV + '/XLC-Launcher-' + CV + '-portable.exe',
     version: CV, kind: '便携版' }];
@@ -12283,7 +12284,7 @@ function updateParserSelfTest() {
     'T16w 官网页面还没挂这个文件时也先试官网（按网盘目录规则拼直链），GitHub 仍留作兜底', pf2[0].url);
   const pf3 = preferOfficialForFormal(ghDl, offDl, false);
   ok(/github\.com/.test(pf3[0].url) && !pf3[0].alt,
-    'T16x 快照 / 候选版不受影响（下载仍只走 GitHub）', pf3[0].url);
+    'T16x formal=false 时函数不改道（调用处现在一律传 true，覆盖所有版本）', pf3[0].url);
   ok(/github\.com/.test(ghDl[0].url) && !ghDl[0].alt,
     'T16y 改道是纯函数，不改入参（缓存里的下载项还为 GitHub 原址）', ghDl[0].url);
   const cl = currentChangelog();
@@ -12362,38 +12363,39 @@ function updateParserSelfTest() {
  * 公告属于当前版本：改完就往这条里加条目，别再动已经发出去的内容（那是改写历史）。 */
 const CHANGELOG = [
   {
-    "version": "1.5-pre1",
-    "date": "2026-12-01",
-    "tag": "预发布",
-    "notice": "1.5 第一个预发布，把两块最容易出事的地方收口：社区内嵌网页的跳转与目录访问统一走一套白名单，站外链接交给系统浏览器、内网和 file:// 一律拦下；另外修好 26.1-Fabric 启动失败 —— 安装器残留的旧加载器版本会在 classpath 去重，实例漏写加载器本体时启动自动补下。崩溃诊断也顺手限了读取量，超大报告不会再拖慢页面。",
+    "version": "1.5-rc1",
+    "date": "2026-12-03",
+    "tag": "候选版",
+    "notice": "1.5 的候选版。三件事：更新检查与更新下载统一改走官网（不再绕 GitHub），新增向导式安装版 Setup —— 装完自带快捷方式、目录能自己挑；官网下载页也重做了，安装版和便携版并排摆着、各写清适用场景。",
     "groups": [
       {
-        "icon": "i-pulse",
-        "title": "修复 · 26.1-Fabric 起不来",
+        "icon": "i-download",
+        "title": "新增 · 向导式安装版 Setup",
         "items": [
-          "**同一库只留一个版本**：安装器升级加载器时偶尔把旧版残留写进 json（比如 fabric-loader 0.19.5 和 0.20.1 同时在列），两个 jar 一起进 classpath 会被 Fabric 判成 duplicate classes、启动直接崩。这版按 maven 的 group:artifact 去重，只保留第一个版本并写日志",
-          "**漏写加载器本体能自愈**：有些旧实例的安装清单里没写 loader jar，游戏主类却是 Fabric / Quilt，以前启动就缺 Knot / KnotClient。这版启动前检查到「完全没声明加载器」才按 meta 自动补下并加进 classpath，已声明的绝不重复下载",
-          "**自愈不拖慢正常启动**：版本名里带加载器版本号的实例不会去远程查 meta，只有确实缺本体时才联网补；补完在启动日志和界面里写明补了哪个 jar，重装该版本可根治",
-          "**带 classifier 的库不误伤**：4 段 maven 坐标（如带 classifiers 的原生库）不参与去重，避免把不同用途的同名库砍掉"
+          "**一路下一步就装好**：新出的 Setup 是标准 Windows 安装向导，能自己选安装目录，装完自动打开启动器；不想装的话便携版还是照旧，双击即用",
+          "**快捷方式自己勾**：开始菜单和桌面图标在安装时可选，卸载走「应用和功能」正常卸载，不用手动删文件夹",
+          "**两个版本共享同一套数据**：安装版和便携版的配置与游戏数据都放在 XLC数据 目录，存档和设置可以在两者之间直接继承，不用重配",
+          "**官网下载页重做了**：安装版与便携版并排两张卡，各自写清适用人群、文件大小和步骤，照着点就行，不用再对比哪个是最新版"
+        ]
+      },
+      {
+        "icon": "i-pulse",
+        "title": "改进 · 检查更新改走官网",
+        "items": [
+          "**更新检查先查官网**：官网下载页现在是检查更新的第一站，版本号、公告和下载地址都从那儿读；GitHub 只在官网连不上（分享码变更、站点维护、网络超时）时才兜底",
+          "**更新包也从官网下**：不管正式版、候选版还是快照版，下载一律优先走官网网盘直链，不会再从 GitHub 拉附件 —— 之前候选版是只走 GitHub 的，现在统一了",
+          "**官网挂了才换 GitHub**：官网整页取不到时自动回退 GitHub Releases，不会让用户完全查不到更新；回退过程写进日志，出问题能查",
+          "**版本回退列表照旧**：想回退到旧版本时列的还是官网直链，官网本来就挂着全部历史版本"
         ]
       },
       {
         "icon": "i-lock",
-        "title": "安全 · 社区网页的跳转与目录白名单",
+        "title": "细节 · 顺手收掉的",
         "items": [
-          "**站内外的判定只有一份**：社区是用户发帖的论坛，帖子里的链接是用户可控内容。导航白名单、内网判定、路径白名单统一收进 webguard-core.js，主进程和测试共用同一份，不再两处实现各写各的",
-          "**站内只放行 https**：同域必须 https，被降级到 http 也不放行；站外 http(s) 链接交给系统浏览器打开，不在社区窗口里乱跳",
-          "**危险链接一律拦下**：file://、内网地址、169.254.169.254（云元数据）、javascript: 全部拒绝，帖子里的钓鱼链接点不动",
-          "**本地目录也限范围**：「打开文件夹」和模组翻译器的目录选择只允许游戏目录 / 数据目录内的路径，插件借不到它去翻系统目录"
-        ]
-      },
-      {
-        "icon": "i-zap",
-        "title": "改进 · 诊断与小细节",
-        "items": [
-          "**崩溃报告只读开头**：诊断卡读崩溃报告改成只读开头 256KB（异常栈和摘要都在开头），整份读进来会被超大日志撑爆内存；超长时报告里会写明截断大小",
-          "**社区按钮不再写错提示**：侧栏社区按钮单独绑定，tooltip 改成实际行为「在线论坛 · 启动器内打开」，不再说点击跳浏览器",
-          "**公告跟着版本走**：这次的改动写进 1.5-pre1 的更新公告，第一次用新版本启动会自动弹一次，设置 → 版本更新里随时能回看"
+          "**源码里不再留任何密钥**：反馈直达 GitHub 议题用的令牌改成运行时从本机文件读，源码里查不到密钥串 —— 这样代码能放心公开，也不会被推送时的密文扫描拦下",
+          "**诊断导出更省内存**：崩溃报告只读开头 256KB（异常栈和摘要都在开头），超大日志不会再把页面拖慢",
+          "**社区跳转照旧收紧**：站内只放行 https，站外链接交系统浏览器，file:// 与内网地址一律拦下",
+          "**公告跟着版本走**：这次的改动写进 1.5-rc1 的更新公告，第一次用新版本启动会自动弹一次，设置 → 版本更新里随时能回看"
         ]
       }
     ]
@@ -12456,7 +12458,7 @@ function updateInfoFrom(parsed, pageUrl, via, histDl) {
     ignored: !!config.ignoredVersion && normVer(config.ignoredVersion) === normVer(parsed.version)
   };
 }
-/* 通道一：官方下载页（HTML / JSON）——兜底 */
+/* 通道一：官方下载页（HTML / JSON）——主源 */
 async function doUpdateCheckPage(persist) {
   const raw = updateSourceUrl();
   if (!/^https?:\/\//i.test(raw)) {
@@ -12491,14 +12493,14 @@ async function fetchOfficialHistoryDl() {
     return OFFICIAL_HIST_CACHE.downloads;
   }
 }
-/* 通道二：GitHub Releases —— 优先。任何失败都抛错，由上层回退到官网下载页。 */
+/* 通道二：GitHub Releases —— 兜底。任何失败都抛错，由上层兜底处理。 */
 async function doUpdateCheckGitHub(persist) {
   const buf = await fetchBufT(GH_RELEASE_API, GH_UPDATE_TIMEOUT);
   const parsed = parseGitHubRelease(JSON.parse(buf.toString('utf8')));
   if (!parsed.version) throw new Error('GitHub Release 响应里没有可识别的版本号');
   const histDl = await fetchOfficialHistoryDl();   /* 只影响版本回退列表，失败留空不阻断 */
-  /* 正式版：官网挂了同一个文件就改成「官网优先、GitHub 兜底」；快照 / 候选版维持 GitHub 单通道 */
-  parsed.downloads = preferOfficialForFormal(parsed.downloads, histDl, !isPreVer(parsed.version));
+  /* 即便走到 GitHub 兜底，下载包也一律官网优先 —— 用户要求「下载更新也用官网」。 */
+  parsed.downloads = preferOfficialForFormal(parsed.downloads, histDl, true);
   const info = updateInfoFrom(parsed, parsed.pageUrl || GH_RELEASE_PAGE, 'GitHub', histDl);
   info.dlViaOfficial = parsed.downloads.some(d => d && d.official);
   UPDATE_CACHE = info;
@@ -12506,15 +12508,14 @@ async function doUpdateCheckGitHub(persist) {
   return info;
 }
 async function doUpdateCheck(persist) {
-  /* 开发态调试页（XLC_UPDATE_URL）：跳过 GitHub 直接走页面源，保证测试封闭性 */
-  if (!app.isPackaged && String(process.env.XLC_UPDATE_URL || '').trim()) {
-    return doUpdateCheckPage(persist);
-  }
+  /* 开发态调试页（XLC_UPDATE_URL）：本来就走页面源，直接继续 */
   try {
-    return await doUpdateCheckGitHub(persist);
+    return await doUpdateCheckPage(persist);
   } catch (e1) {
-    try { logLine('[update] GitHub 更新源不可用（' + (e1.message || e1) + '），回退官方下载页'); } catch (_) {}
-    return doUpdateCheckPage(persist);
+    /* 官网主源挂了才回退 GitHub —— 分享码变更 / 站点维护期间不至于完全查不到更新 */
+    try { logLine('[update] 官网下载页不可用（' + (e1.message || e1) + '），回退 GitHub Releases'); } catch (_) {}
+    if (!app.isPackaged && String(process.env.XLC_UPDATE_URL || '').trim()) throw e1;  /* 测试封闭性：调试页挂了不偷偷连 GitHub */
+    return await doUpdateCheckGitHub(persist);
   }
 }
 ipcMain.handle('update:check', async (_e, p) => {
