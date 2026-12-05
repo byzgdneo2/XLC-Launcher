@@ -97,7 +97,8 @@ XLC 的「模组翻译器」（内置插件）与资源详情页的简介翻译�
 
 | 组件 | 许可 | 说明 |
 | --- | --- | --- |
-| [https-proxy-agent](https://github.com/TooTallNate/proxy-agents) | MIT | 开发期依赖，**运行时不加载**（代码里没有 require；保留在 dependencies 里属于历史遗留，许可宽松，随包存在也不执行） |
+| [ipaddr.js](https://github.com/jsdom/ipaddr.js) | MIT | 运行时依赖：网页容器白名单判定内网 / 本地 / 云元数据地址（`src/webguard-core.js`）。用于识别 `127.0.0.0/8` 整段与 IPv4-mapped IPv6（`::ffff:127.0.0.1`）这类伪装成 IPv6 的内网地址；拿不到该库时会自动退回内置的等价判定 |
+| [https-proxy-agent](https://github.com/TooTallNate/proxy-agents) | MIT | 运行时依赖：接管系统代理（Clash / v2ray 等）走通下载链。**必须是 v5（CJS）** —— v9 是纯 ESM，Electron 33 内置的 Node 20 无法 `require()`，接管会静默失败退化成裸直连 |
 | [Electron](https://github.com/electron/electron) | MIT | 应用运行时（由 electron-builder 打包）；**系统代理跟随由它自带的 Chromium 网络栈提供** |
 | [Chromium](https://www.chromium.org/) | BSD-3-Clause 等 | Electron 内含 |
 | [Node.js](https://nodejs.org/) | MIT | Electron 内含 |

@@ -162,6 +162,7 @@ try {
    → **1.5-snapshot4（社区入口改用已部署的在线网页：侧栏一点在主窗口内嵌已部署的 XLC 社区网页（不跳浏览器、不弹窗口），注册 / 发帖 / 反馈都在网页上，不再用启动器里那份只存本机的论坛；问题反馈直通 GitHub 议题，提交后自动建 issue（本地带 token 真建、公网降级成预填链接）；游戏设置新增「世界」页签，扫描各实例的世界，点一下用 BlueMap 渲染 3D 地图并在独立窗口里预览）**
    → **1.5-snapshot5（诊断页「游戏崩溃诊断」卡片底部新增绿色的「导出崩溃日志」按钮：把当前实例的崩溃报告、游戏日志与内置初诊结论打成一个 zip 供提 Issue 时附上，纯本地读取、不联网、不耗资源点；另修复上一版社区内嵌网页只露出顶部一截的渲染问题——改用主窗口内的原生视图，视口按容器真实尺寸给定，分类、帖子列表完整显示，切走页面自动移除、外链不弹新窗口）**
    → **1.5-rc1（1.5 候选版：社区内嵌网页的导航判定与路径白名单统一到 webguard-core，站外链接交系统浏览器、file:// / 内网 / 169.254.169.254 / javascript: 一律拦下；修 26.1-Fabric 起不来 —— 同一 maven artifact 只保留一个版本避免 duplicate classes，实例漏写加载器本体时启动自动补下；崩溃诊断只读报告开头 256KB，超大报告不再撑爆内存；检查更新与下载更新统一改走官网下载页，GitHub 只在官网连不上时兜底；新增 NSIS 向导式安装版 Setup，装机不用手动拷文件）**
+   → **1.5（正式版：下载页三个「整页」定稿 —— 装 MOD、装游戏、装整合包/资源包/光影/数据包全是整页挑选；社区搬到线上正式站点（主窗口内嵌、分类与帖子列表完整显示），问题反馈一键开 GitHub 议题；游戏设置新增「世界」页签（BlueMap 渲染 3D 地图）；诊断页可一键导出崩溃日志 zip；新增向导式安装版 Setup，装机不用手动拷文件，检查更新与下载更新统一官网优先、GitHub 兜底；修下载链的限流退避 / 临时文件自愈 / 代理不再永久拉黑，修 Quilt 加载器自愈 404（org.quiltmc）、Fabric 同名库重复导致起不来，堵上社区内网绕过（127 段与 IPv4-mapped IPv6），诊断卡不再整份读超大崩溃报告）**
   排序规则见 verParts/compareVer：版本号拆成「目标版本 + 阶段」两段比。
    早期 0 系列的预发布（Beta1.0 / Pre1 / RC1）目标版本算 0，任何正式版都盖过它们 ——
    所以 1.0 会让 RC1/Pre/Beta 用户收到更新；而带目标版本号的预发布（1.1-snapshot1）
@@ -170,7 +171,7 @@ try {
    —— 所以 1.1-pre1 比 1.1-snapshot2 新，装快照版的用户能收到这次更新。
    ⚠️ 1.0 老客户端只认「正式版形态」（带 snapshot/beta/pre/rc 的一律当 0 系列），
    要覆盖所有用户只能发这种纯版本号形态。 */
-const APP_VERSION = '1.5-rc1';
+const APP_VERSION = '1.5';
 
 /* ---------------- 诊断：启动器崩溃捕获 ---------------- */
 /* 同 logLine：自测进程的诊断记录也写到临时目录，不碰用户数据目录里的 boot.json / 崩溃记录 */
@@ -1960,6 +1961,18 @@ const MAVEN_FABRIC = (SMOKE_EARLY && process.env.XLC_SMOKE_MAVEN)
 const MAVEN_QUILT = (SMOKE_EARLY && process.env.XLC_SMOKE_MAVEN)
   ? String(process.env.XLC_SMOKE_MAVEN).replace(/\/+$/, '') + '/'
   : 'https://maven.quiltmc.org/repository/release/';
+/* Fabric「某 MC 版本可用哪些加载器」的候选源（官方 meta + BMCLAPI 镜像）。
+   两个源要**并行全问、取并集**，不能竞速（见 fetchJsonMulti 的注释）。
+   打桩时两个源都指到本地假服务器，方便离线复现「一个源 404、另一个源超时」这类组合。 */
+const FABRIC_LOADER_SOURCES = (SMOKE_EARLY && process.env.XLC_SMOKE_LOADER_META)
+  ? [
+      FABRIC_META_BASE + '/versions/loader/',
+      String(process.env.XLC_SMOKE_LOADER_META).replace(/\/+$/, '') + '/fabric-meta/v2/versions/loader/'
+    ]
+  : [
+      FABRIC_META_BASE + '/versions/loader/',
+      'https://bmclapi2.bangbang93.com/fabric-meta/v2/versions/loader/'
+    ];
 
 function sha1(buf) { return crypto.createHash('sha1').update(buf).digest('hex'); }
 /* 大文件算 SHA1 走流式，别把整个 client.jar 读进内存 */
@@ -6116,15 +6129,20 @@ async function loaderJarFor(gd, json, versionId, rootId) {
   if (!/^net\.(fabricmc|quiltmc)\.loader\./.test(mainCls)) return null;
   const quilt = /^net\.quiltmc\./.test(mainCls);
   const art = quilt ? 'quilt-loader' : 'fabric-loader';
-  const grp = quilt ? 'quiltmc' : 'fabricmc';
-  const base = quilt ? 'https://maven.quiltmc.org/repository/release/' : 'https://maven.fabricmc.net/';
-  const libRoot = path.join(gd, 'libraries', 'net', grp, art);
+  /* maven 坐标 → 仓库目录层级。
+     Quilt 的 groupId 是 **org.quiltmc**（仓库路径 org/quiltmc/…），
+     net/quiltmc 在 maven.quiltmc.org 上是 404 —— 早先这里拼成 net/quiltmc，
+     自愈下载必然失败，游戏起不来。Fabric 的 net.fabricmc 才是对的。 */
+  const groupId = quilt ? 'org.quiltmc' : 'net.fabricmc';
+  const grpPath = groupId.replace(/\./g, '/');            /* net/fabricmc · org/quiltmc */
+  const base = quilt ? MAVEN_QUILT : MAVEN_FABRIC;
+  const libRoot = path.join(gd, 'libraries', ...grpPath.split('/'), art);
   /* ① 版本名里通常就带着加载器版本（<MC>-fabric-0.20.1，安装器生成的实例都是这个形状） */
   let lv = ((new RegExp('-(?:fabric|quilt)-([0-9][0-9A-Za-z.+]*)$').exec(String(versionId || '')) || [])[1] || '');
   /* ② 用户改过名 / 导入的整合包：问一次元数据，取最新构建 */
   if (!lv) {
     try {
-      const api = quilt ? 'https://meta.quiltmc.org/v3/versions/loader/' : 'https://meta.fabricmc.net/v2/versions/loader/';
+      const api = (quilt ? QUILT_META_BASE : FABRIC_META_BASE) + '/versions/loader/';
       const list = await fetchJson(api + encodeURIComponent(rootId || ''));
       lv = (list && list[0] && list[0].loader && list[0].loader.version) || '';
     } catch (_) {}
@@ -6142,11 +6160,11 @@ async function loaderJarFor(gd, json, versionId, rootId) {
     throw new Error('这个实例是 ' + (quilt ? 'Quilt' : 'Fabric') + ' 版本，但缺少加载器本体 jar，也判断不出该装哪个版本：' +
       '请到「游戏设置 → 更改加载器版本」重装一次');
   }
-  const rel = 'net/' + grp + '/' + art + '/' + lv + '/' + art + '-' + lv + '.jar';
+  const rel = grpPath + '/' + art + '/' + lv + '/' + art + '-' + lv + '.jar';
   return {
-    art, lv, grp, base, rel,
+    art, lv, grp: grpPath, groupId, base, rel,
     name: (quilt ? 'org.quiltmc:quilt-loader:' : 'net.fabricmc:fabric-loader:') + lv,
-    dest: path.join(gd, 'libraries', rel)
+    dest: path.join(gd, 'libraries', ...rel.split('/'))
   };
 }
 
@@ -11701,7 +11719,9 @@ async function diagnoseGameCrash(gameDir, instanceId, reportPath, logOnly) {
     } else if (files.report) chosen = files.report;
   }
   let reportText = '';
-  if (chosen) { try { reportText = fs.readFileSync(chosen.path, 'utf8'); } catch (_) {} }
+  /* 只读开头 256KB：崩溃报告动辄几百 MB，整份 readFileSync 会撑爆内存
+     （异常栈与摘要都在开头，所以取头部即可）。 */
+  if (chosen) { try { reportText = await readFileHead(chosen.path, 256000); } catch (_) {} }
   const logText = files.log ? await readLogTail(files.log.path) : '';
   const reportFresh = !!(chosen && now - chosen.time < FRESH);
   const logFresh = !!(files.log && now - files.log.time < FRESH);
@@ -12363,39 +12383,50 @@ function updateParserSelfTest() {
  * 公告属于当前版本：改完就往这条里加条目，别再动已经发出去的内容（那是改写历史）。 */
 const CHANGELOG = [
   {
-    "version": "1.5-rc1",
-    "date": "2026-12-03",
-    "tag": "候选版",
-    "notice": "1.5 的候选版。三件事：更新检查与更新下载统一改走官网（不再绕 GitHub），新增向导式安装版 Setup —— 装完自带快捷方式、目录能自己挑；官网下载页也重做了，安装版和便携版并排摆着、各写清适用场景。",
+    "version": "1.5",
+    "date": "2026-12-05",
+    "tag": "正式版",
+    "notice": "1.5 正式版。这一版把「下载」整个重做了一遍：装 MOD、装游戏、装整合包 / 资源包 / 光影 / 数据包，全都改成整页挑选 —— 顶上选版本、下面选加载器、每张卡片写清能不能装，点了哪张就在卡片里铺出它的全部版本。社区搬到了线上的正式站点，注册发帖在启动器里直接完成；问题反馈一键开到 GitHub 议题。下载链也修了一整轮：CDN 限流不再被当成「文件坏了」，代理抖一下不会把域名永久拉黑，Quilt 加载器自愈不再 404，社区里的内网地址也拦干净了。",
     "groups": [
       {
         "icon": "i-download",
-        "title": "新增 · 向导式安装版 Setup",
+        "title": "新增 · 下载页三个「整页」",
         "items": [
-          "**一路下一步就装好**：新出的 Setup 是标准 Windows 安装向导，能自己选安装目录，装完自动打开启动器；不想装的话便携版还是照旧，双击即用",
-          "**快捷方式自己勾**：开始菜单和桌面图标在安装时可选，卸载走「应用和功能」正常卸载，不用手动删文件夹",
-          "**两个版本共享同一套数据**：安装版和便携版的配置与游戏数据都放在 XLC数据 目录，存档和设置可以在两者之间直接继承，不用重配",
-          "**官网下载页重做了**：安装版与便携版并排两张卡，各自写清适用人群、文件大小和步骤，照着点就行，不用再对比哪个是最新版"
+          "**装 MOD 选版本改成整页**：左边项目卡（图标 / 名称 / 来源 / 下载量 / 标签），下面一排游戏版本，再往下按 Fabric、NeoForge、Forge、Quilt 分组的版本列表 —— 以前那个弹窗要找「某个游戏版本的某个加载器版本」得滚半天",
+          "**装游戏也改成整页**：顶上版本名一栏（改名就是装成自定义实例），下面一列加载器卡片，每张卡片写清「获取中… / 可以添加 / 不兼容的原因」，点开哪张就在卡片里铺出它的全部版本（上面单独一块「最新版」），底部「开始下载」固定在窗口下沿",
+          "**整合包 / 资源包 / 光影 / 数据包先进版本选择页**：不再一点「安装」就抓最新版，先给你一整页的版本挑；按钮文案按类型变（安装整合包 / 安装资源包 / 安装光影 / 装入存档），数据包还会多问一句「装进哪个存档」",
+          "**必需前置能看见也能钻进去**：装 Iris 时顶上就是 Sodium 的卡片，点一下钻进 Sodium 自己的版本页，前置的前置还能再往上一层（最多 5 层）"
         ]
       },
       {
-        "icon": "i-pulse",
-        "title": "改进 · 检查更新改走官网",
+        "icon": "i-users",
+        "title": "新增 · 社区上线、世界地图、崩溃日志导出",
         "items": [
-          "**更新检查先查官网**：官网下载页现在是检查更新的第一站，版本号、公告和下载地址都从那儿读；GitHub 只在官网连不上（分享码变更、站点维护、网络超时）时才兜底",
-          "**更新包也从官网下**：不管正式版、候选版还是快照版，下载一律优先走官网网盘直链，不会再从 GitHub 拉附件 —— 之前候选版是只走 GitHub 的，现在统一了",
-          "**官网挂了才换 GitHub**：官网整页取不到时自动回退 GitHub Releases，不会让用户完全查不到更新；回退过程写进日志，出问题能查",
-          "**版本回退列表照旧**：想回退到旧版本时列的还是官网直链，官网本来就挂着全部历史版本"
+          "**社区搬到了线上的正式站点**：侧栏一点就在启动器里内嵌打开，注册、发帖、反馈都在网页上完成，不用再跳浏览器、也不会弹新窗口",
+          "**问题反馈直达 GitHub 议题**：填完自动建 issue —— 本机有令牌就真建，没有就降级成预填好的链接，你按一下回车就发出去了",
+          "**游戏设置新增「世界」页签**：自动扫描各个实例的世界，点一下用 BlueMap 渲染 3D 地图，在独立窗口里预览",
+          "**崩溃日志一键导出**：诊断页「游戏崩溃诊断」卡片底部有个绿色按钮，把当前实例的崩溃报告、游戏日志和内置初诊结论打成一个 zip，提 Issue 时直接附上"
         ]
       },
       {
-        "icon": "i-lock",
-        "title": "细节 · 顺手收掉的",
+        "icon": "i-package",
+        "title": "改进 · 装机与更新",
         "items": [
-          "**源码里不再留任何密钥**：反馈直达 GitHub 议题用的令牌改成运行时从本机文件读，源码里查不到密钥串 —— 这样代码能放心公开，也不会被推送时的密文扫描拦下",
-          "**诊断导出更省内存**：崩溃报告只读开头 256KB（异常栈和摘要都在开头），超大日志不会再把页面拖慢",
-          "**社区跳转照旧收紧**：站内只放行 https，站外链接交系统浏览器，file:// 与内网地址一律拦下",
-          "**公告跟着版本走**：这次的改动写进 1.5-rc1 的更新公告，第一次用新版本启动会自动弹一次，设置 → 版本更新里随时能回看"
+          "**新增向导式安装版 Setup**：标准 Windows 安装向导，能自己挑安装目录，装完自动打开；不想装的话便携版照旧，双击即用",
+          "**检查更新与下载更新统一走官网**：版本号、公告、下载地址都从官网读，GitHub 只在官网连不上时兜底；候选版以前只走 GitHub，现在统一了",
+          "**两个版本共享同一套数据**：安装版和便携版的配置与游戏数据都放在 XLC数据 目录，存档和设置可以直接继承"
+        ]
+      },
+      {
+        "icon": "i-zap",
+        "title": "修复 · 这一版收掉的硬伤",
+        "items": [
+          "**CDN 限流不再被当成「文件坏了」**：服务器说「慢点」时按它给的等待时间退避重试；16 线程分段碰上限流立刻退成单线程，不再把一次等待放大成几十个请求",
+          "**代理抖一下不会把域名永久拉黑**：以前某个域名代理失败过一次就永远改直连，`cdn.modrinth.com` 这种直连必被阻断的地址一次抖动等于整条下载链判死刑（实测连挂 12 次全部 fetch failed）；现在直连兜底成功就恢复正常走代理，双死才冷却 60 秒",
+          "**装失败不再留空壳目录**：一个只有空目录的实例会被当成「损坏」，界面直接不显示（文件夹里也只有一个空壳）；现在失败就清掉，重装也不会被上次的残留挡住",
+          "**Quilt 加载器自愈不再 404**：Quilt 的 maven 坐标是 org.quiltmc，之前拼成了 net/quiltmc，自愈下载必然失败、实例起不来；本地已下好的加载器现在也扫得到",
+          "**社区里的内网地址拦干净了**：除了 127.0.0.1，现在 127 整段和伪装成 IPv6 的 ::ffff:127.0.0.1、::ffff:169.254.169.254 全都拦下 —— 云服务器上这等于把实例元数据凭证敞给人看",
+          "**诊断卡不再整份读崩溃报告**：只读开头 256KB（异常栈和摘要都在开头），几百 MB 的报告不会再把页面拖慢、撑爆内存"
         ]
       }
     ]
@@ -15683,19 +15714,34 @@ async function fetchJsonRetry(url, attempts, timeoutMs) {
   }
   throw lastErr;
 }
-/* 多个候选源竞速：谁先成功用谁，全失败抛最后一个错误。
-   用于「主源 + 镜像」并行的场景 —— 并行比「主源超时后再试镜像」快一整个超时周期。 */
-async function fetchJsonRace(urls, timeoutMs) {
-  const ms = timeoutMs || 6000;
-  const tries = urls.map(u => fetchJsonT(u, ms));
-  try {
-    return await Promise.any(tries);
-  } catch (e) {
-    /* Promise.any 的 AggregateError：优先抛出「非网络类」错误（HTTP 404 等更接近真相） */
-    const errs = (e && e.errors) || [];
-    const http = errs.find(x => /HTTP\s*(400|404)/.test((x && x.message) || ''));
-    throw http || errs[0] || e;
+/* 多个候选源**并行全问**，把每个源的结果都带回来（不是「谁先回用谁」）。
+ *
+ * 为什么不能竞速（原来的 fetchJsonRace）：
+ *   ① 它「优先抛 404」—— 两个源里只要有一个明确 404、另一个是网络超时，
+ *      就会把「查不到」说成「不支持」，界面上显示「✗ 与该版本不兼容」，
+ *      用户以为装不了 Fabric（真实事故：查 Fabric 26.3 得到 builds=0，而上游明明有 255 条）。
+ *   ② 它采信先回的那个 —— BMCLAPI 镜像数据滞后、返回空数组时，官方源明明有也被当成「没有」。
+ *
+ * 现在的语义：取所有源里条目最多的那份；
+ * 一个非空列表都没有时，只有**所有源都明确回答「没有这个版本」**才判不支持，
+ * 只要有源是超时/网络错误 → 判「查不到」（unknown），界面显示「未能确认 + 重新检测」。 */
+async function fetchJsonMulti(urls, timeoutMs) {
+  const ms = timeoutMs || 8000;
+  const rs = await Promise.all(urls.map(async (u) => {
+    try { return { url: u, list: await fetchJsonT(u, ms), err: null }; }
+    catch (e) { return { url: u, list: null, err: e }; }
+  }));
+  const best = rs.filter(r => Array.isArray(r.list) && r.list.length)
+    .sort((a, b) => b.list.length - a.list.length)[0] || null;
+  /* 明确回答「没有」：HTTP 400/404，或返回了空数组 */
+  let notFound = 0, failed = 0;
+  for (const r of rs) {
+    if (r.err) {
+      if (/HTTP\s*(400|404)/.test((r.err && r.err.message) || '')) notFound++;
+      else failed++;
+    } else if (Array.isArray(r.list) && !r.list.length) notFound++;
   }
+  return { rs, best, notFound, failed, allNotFound: notFound === rs.length && rs.length > 0 };
 }
 /* 各加载器的真实构建查询。返回 { ok, builds, loaderVer, preview?, why } */
 async function probeLoaderBuilds(kind, v) {
@@ -15704,19 +15750,19 @@ async function probeLoaderBuilds(kind, v) {
        Quilt：没有可用镜像（BMCLAPI 不提供 quilt-meta），且官方源 meta.quiltmc.org
        实测极慢/常超时 —— 单独给短超时，超时即判「查询失败」（不谎报「无构建」）。 */
     if (kind === 'Fabric') {
-      const urls = [
-        'https://meta.fabricmc.net/v2/versions/loader/' + encodeURIComponent(v),
-        'https://bmclapi2.bangbang93.com/fabric-meta/v2/versions/loader/' + encodeURIComponent(v)
-      ];
-      let list = null;
-      try { list = await fetchJsonRace(urls, 8000); }
-      catch (e) {
-        const msg = (e && e.message) || String(e);
-        if (/HTTP\s*(400|404)/.test(msg)) return { ok: false, why: 'Fabric 尚未提供 ' + v + ' 的构建' };
-        throw e;
+      const urls = FABRIC_LOADER_SOURCES.map(base => base + encodeURIComponent(v));
+      /* 两个源并行全问、取并集（不是竞速）—— 见 fetchJsonMulti 的注释：
+         竞速会把「一个源 404 + 另一个源超时」误判成「不支持」。 */
+      const m = await fetchJsonMulti(urls, 8000);
+      if (m.best) {
+        const list = m.best.list;
+        return { ok: true, builds: list.length, loaderVer: (list[0] && list[0].loader && list[0].loader.version) || '' };
       }
-      if (!Array.isArray(list) || !list.length) return { ok: false, why: 'Fabric 尚未提供 ' + v + ' 的构建' };
-      return { ok: true, builds: list.length, loaderVer: (list[0] && list[0].loader && list[0].loader.version) || '' };
+      /* 一个非空列表都没有：所有源都明确说「没有」才判不支持；
+         有源是超时/网络错误 → 是「查不到」，不能谎报不支持（用户会以为装不了 Fabric）。 */
+      if (m.allNotFound) return { ok: false, why: 'Fabric 尚未提供 ' + v + ' 的构建' };
+      return { ok: false, unknown: true, slow: true,
+        why: 'Fabric 构建列表获取失败（官方源与 BMCLAPI 镜像未都明确回答），请重新检测' };
     }
     /* Quilt 没有可用镜像（BMCLAPI 的 quilt-meta/quilt 都是 404，maven 也只 404）。
        官方 meta.quiltmc.org 实测 22~25s 才回（有时更久），是全链路最慢的一环。
@@ -15845,17 +15891,14 @@ async function loaderBuildsOf(kind, mcVer) {
       const isF = K === 'Fabric';
       let raw = null;
       if (isF) {
-        /* 官方源 + BMCLAPI 镜像竞速（与探针同一套） */
-        try {
-          raw = await fetchJsonRace([
-            'https://meta.fabricmc.net/v2/versions/loader/' + encodeURIComponent(v),
-            'https://bmclapi2.bangbang93.com/fabric-meta/v2/versions/loader/' + encodeURIComponent(v)
-          ], 8000);
-        } catch (e) {
-          const msg = (e && e.message) || String(e);
-          if (/HTTP\s*(400|404)/.test(msg)) return { ok: false, why: 'Fabric 尚未提供 ' + v + ' 的构建' };
-          return { ok: false, unknown: true, slow: true, why: 'Fabric 加载器版本列表获取失败：' + msg };
-        }
+        /* 官方源 + BMCLAPI 镜像并行全问、取并集（与探针同一套，别用竞速：
+           竞速会把「一个源 404 + 另一个源超时」误判成「尚未提供」） */
+        const m = await fetchJsonMulti(
+          FABRIC_LOADER_SOURCES.map(base => base + encodeURIComponent(v)), 8000);
+        if (m.best) raw = m.best.list;
+        else if (m.allNotFound) return { ok: false, why: 'Fabric 尚未提供 ' + v + ' 的构建' };
+        else return { ok: false, unknown: true, slow: true,
+          why: 'Fabric 加载器版本列表获取失败（官方源与镜像未都明确回答），请重试' };
       } else {
         /* Quilt 没有镜像，官方源国内 20s+ —— 给足 25s，超时判「查不到」而不是「没有」 */
         try {
