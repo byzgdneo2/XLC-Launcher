@@ -1524,6 +1524,7 @@ body.light-bg .gp-cursor.down .gp-cur-dot{ background:var(--acc-dark); }
 .upd-dl .upd-dl-meta{ flex:1; min-width:0; }
 .upd-dl .upd-dl-meta b{ display:block; font-size:12px; color:var(--tx); word-break:break-all; font-family:var(--mono); }
 .upd-dl .upd-dl-meta span{ display:block; font-size:11px; color:var(--tx3); margin-top:3px; }
+.upd-dl .upd-dl-meta span.upd-rec{ color:var(--ok, #3ddc84); font-weight:600; }
 .upd-dl .upd-dl-acts{ display:flex; gap:7px; flex:none; }
 .upd-bar{ height:6px; border-radius:4px; background:rgba(128,128,128,.22); overflow:hidden; margin-top:12px; }
 .upd-bar i{ display:block; height:100%; width:0; background:var(--grad); transition:width .25s; }

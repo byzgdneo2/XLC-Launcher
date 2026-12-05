@@ -1,7 +1,7 @@
 {
   "name": "xlc-launcher",
-  "productName": "Xero Lite Craft Launcher 1.5",
-  "version": "1.5.0",
+  "productName": "Xero Lite Craft Launcher 1.5.1",
+  "version": "1.5.1",
   "description": "Xero Lite Craft (XLC) - 现代化 Minecraft 启动器",
   "main": "main.js",
   "author": "Xero Lite Craft",
@@ -12,7 +12,7 @@
   },
   "build": {
     "appId": "com.xlc.launcher",
-    "productName": "Xero Lite Craft Launcher 1.5",
+    "productName": "Xero Lite Craft Launcher 1.5.1",
     "directories": {
       "output": "dist"
     },
@@ -64,7 +64,7 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "XLC Launcher",
-      "uninstallDisplayName": "XLC Launcher 1.5",
+      "uninstallDisplayName": "XLC Launcher 1.5.1",
       "include": "build/installer.nsh",
       "installerLanguages": [
         "zh_CN",
@@ -72,10 +72,10 @@
       ],
       "language": "2052",
       "deleteAppDataOnUninstall": false,
-      "artifactName": "XLC-Launcher-1.5-Setup.exe"
+      "artifactName": "XLC-Launcher-1.5.1-Setup.exe"
     },
     "portable": {
-      "artifactName": "XLC-Launcher-1.5-portable.exe"
+      "artifactName": "XLC-Launcher-1.5.1-portable.exe"
     }
   },
   "devDependencies": {

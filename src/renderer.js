@@ -10416,7 +10416,17 @@ function renderUpdateResult(info) {
     return;
   }
   setUpdState('new', '发现新版本 ' + info.latest);
-  const dls = Array.isArray(info.downloads) ? info.downloads : [];
+  const dlsRaw = Array.isArray(info.downloads) ? info.downloads : [];
+  /* 按当前运行形态排序：安装版把 Setup 排第一、便携版把 portable 排第一，并标「推荐」。
+     不排序的话安装版用户顺手点第一行下到便携版，更新完还得手动换包（1.5 实测）。 */
+  const curPortable = !!(S.config && S.config.portableMode);
+  const rankOf = (n) => {
+    const isP = /portable/i.test(n), isS = /setup|install/i.test(n);
+    if (curPortable) return isP ? 0 : (isS ? 1 : 2);
+    return isS ? 0 : (isP ? 1 : 2);
+  };
+  const dls = dlsRaw.map((d, i) => ({ d, i })).sort((a, b) => rankOf(a.d.name || '') - rankOf(b.d.name || '') || a.i - b.i).map(x => x.d);
+  const recIdx = dls.findIndex(d => rankOf(d.name || '') === 0);
   let html = '<div class="upd-box new"><b>发现新版本 ' + esc(info.latest) + '（当前 ' + esc(info.current) + '）</b>' +
     '<p>可以直接在启动器内下载新版本，也可以让浏览器下载；装好后启动器就是新版了。' +
     (info.via ? '更新来源：' + esc(info.via) + '。' : '') +
@@ -10428,7 +10438,8 @@ function renderUpdateResult(info) {
       const sub = [updKindOf(d.name), d.size].filter(Boolean).join(' · ');
       return '<div class="upd-dl">' +
         '<span class="upd-dl-ic">' + ic + '</span>' +
-        '<span class="upd-dl-meta"><b>' + esc(d.name) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</span>' +
+        '<span class="upd-dl-meta"><b>' + esc(d.name) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') +
+        (i === recIdx ? '<span class="upd-rec">推荐 · 匹配你当前的' + (curPortable ? '便携版' : '安装版') + '</span>' : '') + '</span>' +
         '<span class="upd-dl-acts">' +
         '<button class="btn ghost" data-upd-browser="' + i + '"><svg class="ic sm"><use href="#i-external"/></svg> 浏览器下载</button>' +
         '<button class="btn primary" data-upd-dl="' + i + '"><svg class="ic sm"><use href="#i-download"/></svg> 启动器内下载</button>' +
@@ -10614,27 +10625,39 @@ function renderUpdateDownloaded(r, host, opts) {
     });
     return;
   }
+  /* ⚠ 按钮按「实际下到的是哪种包」决定，不能只看当前运行形态（1.5 正式版实测踩过）：
+     安装版用户点第一行「启动器内下载」下到的是**便携版 exe**，完成区却给「运行安装包」——
+     便携版没有安装向导，shell.openPath 只会另起一个空白启动器（数据目录在下载目录里、账户全空），
+     当前程序一个字节没变，用户以为更新完了。所以：
+       · 下到便携版 → 只给「替换并重启」（覆盖当前程序文件再打开），不给「运行安装包」；
+       · 下到安装版 → 给「运行安装包」；不再给「一键更新并重启」（用安装包覆盖便携版会变成
+         一个双击弹安装向导的假启动器）；
+       · 认不出类型（测试夹具 / 第三方更新源）→ 保持老行为。 */
   const portable = !!(S.config && S.config.portableMode);
+  const pkgName = String(o.name || r.name || r.path || '');
+  const isPortablePkg = /portable/i.test(pkgName);
   box.innerHTML = head +
     '<div class="btn-row" style="margin-top:10px">' +
-    '<button class="btn primary" id="btnUpdRun"><svg class="ic sm"><use href="#i-play"/></svg> 运行安装包</button>' +
+    (isPortablePkg
+      ? '<button class="btn primary" id="btnUpdSwap"><svg class="ic sm"><use href="#i-refresh"/></svg> 替换并重启</button>'
+      : '<button class="btn primary" id="btnUpdRun"><svg class="ic sm"><use href="#i-play"/></svg> 运行安装包</button>') +
     '<button class="btn ghost" id="btnUpdReveal"><svg class="ic sm"><use href="#i-folder"/></svg> 打开所在文件夹</button>' +
-    (portable ? '<button class="btn ghost" id="btnUpdSelf"><svg class="ic sm"><use href="#i-refresh"/></svg> 一键更新并重启</button>' : '') +
-    '</div><p class="upd-bar-tx">' + (portable
-      ? '「一键更新并重启」会关闭启动器、用新版本覆盖当前的便携版文件，然后自动重新打开。'
+    '</div><p class="upd-bar-tx">' + (isPortablePkg
+      ? '下载的是<b>免安装便携版</b>：点「替换并重启」会关闭启动器、用它覆盖当前的程序文件，然后自动重新打开。' +
+        '<b>不需要安装向导</b>，游戏目录、存档、设置与账户都不会动。'
       : '运行安装包即可更新到新版本（安装向导会保留你的游戏目录与设置）。') + '</p>';
   const run = box.querySelector('#btnUpdRun');
   const rv2 = box.querySelector('#btnUpdReveal');
-  const sb = box.querySelector('#btnUpdSelf');
+  const sw2 = box.querySelector('#btnUpdSwap');
   if (run) run.addEventListener('click', async () => {
     const rr = await window.lmc.updateRun({ path: r.path });
     if (!rr.ok) toast('无法运行安装包：' + rr.error, 'error');
-    else toast('已启动安装程序，按提示完成更新即可');
+    else toast('已启动安装向导，按提示完成更新即可');
   });
   if (rv2) rv2.addEventListener('click', () => window.lmc.updateReveal({ path: r.path }));
-  if (sb) sb.addEventListener('click', async () => {
+  if (sw2) sw2.addEventListener('click', async () => {
     const rr = await window.lmc.updateSelfReplace({ path: r.path, sha256: r.sha256 || '' });
-    if (!rr.ok) { toast('自动更新失败：' + rr.error, 'error'); return; }
+    if (!rr.ok) { toast('自动替换失败：' + rr.error, 'error'); return; }
     setUpdState('busy', '正在重启并更新…');
     toast('即将关闭启动器替换为新版本，请稍候…');
     setTimeout(() => window.lmc.updateQuit(), 1500);
