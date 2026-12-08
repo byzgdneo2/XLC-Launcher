@@ -17,7 +17,11 @@ function buildUpdateBat({ pid, exeName }) {
   /* 空参兜底：空 PID 用 0（tasklist 匹配不到，直接跳过等待）；
      空 exe 名用不可能出现的占位串（否则 `find /i ""` 匹配每一行 → 死等）。 */
   const P = String(pid || '0');
-  const N = String(exeName || '__xlc_no_such_exe__');
+  /* ⚠ tasklist 默认表格把「映像名称」硬截断到 20 字符（实测 Plain Craft Launcher 2.exe
+     显示成 Plain Craft Launcher 2.ex、XLC CE Launcher 1.4.21.exe 显示成 XLC CE Launcher 1.4.21.ex）。
+     用完整 exe 名 find 会永远匹配不到 → 等待形同虚设。这里截到 20 字符以内再匹配。 */
+  const N0 = String(exeName || '__xlc_no_such_exe__');
+  const N = N0.length > 20 ? N0.slice(0, 19) : N0;
   /* 安全上限：每轮 ping 约 1 秒，20 轮约 20 秒；副本重试 8 次约 8 秒 */
   return [
     '@echo off',
