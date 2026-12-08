@@ -334,6 +334,8 @@ function gotoPage(name) {
   if (name === 'mp') mpOnEnter(); else mpStopPolling();
   if (name === 'friends') { loadFriends(); frStartPolling(); } else frStopPolling();
   if (name === 'saves') renderSavesPage();
+  if (name === 'seeds') renderSeedBook();
+  if (name === 'sessions') renderSessions(); else stopSessionTimer();   /* 离开会话页清掉时长定时器 */
   if (name === 'tools') renderTools();
   if (name === 'plugins') {
     renderPlugins();
@@ -962,14 +964,23 @@ async function startGame(o) {
 }
 
 window.lmc.on('launch:log', (d) => {
+  /* 新格式 {slot,line}；旧格式是字符串 —— 都兼容。并行会话日志只进会话页 terminal，
+     不写主页 logPanel（各自日志不串）。 */
+  const pl = (d && typeof d === 'object') ? d : { slot: 'main', line: String(d == null ? '' : d) };
+  const slot = pl.slot || 'main';
+  const line = String(pl.line == null ? '' : pl.line);
+  if (slot !== 'main') return;
   let cls = '';
-  if (/ERROR|Exception|错误|失败/i.test(d)) cls = 't-err';
-  else if (/WARN|警告/i.test(d)) cls = 't-warn';
-  appendLog(d, cls);
+  if (/ERROR|Exception|错误|失败/i.test(line)) cls = 't-err';
+  else if (/WARN|警告/i.test(line)) cls = 't-warn';
+  appendLog(line, cls);
 });
-/* 游戏进程状态（主进程推送）：running = 真的跑起来了 → 按钮切成「关闭游戏」 */
+/* 游戏进程状态（主进程推送）：running = 真的跑起来了 → 按钮切成「关闭游戏」
+   ⚠ 只有 main 会话能改主页按钮；并行会话的 stage 不碰 S.gameRunning。 */
 window.lmc.on('launch:stage', (d) => {
   if (!d) return;
+  const slot = d.slot || 'main';
+  if (slot !== 'main') return;
   if (d.stage === 'running') {
     S.gameRunning = true;
     S.gameStopping = false;
@@ -979,6 +990,12 @@ window.lmc.on('launch:stage', (d) => {
   applyLaunchUI();
 });
 window.lmc.on('launch:exit', (d) => {
+  if (!d) return;
+  const slot = d.slot || 'main';
+  if (slot !== 'main') {   /* 并行会话退出：只提示一句，不动主页状态 */
+    toast('会话 ' + slot + ' 已退出 (code ' + d.code + ')', d.code === 0 ? 'ok' : 'warn');
+    return;
+  }
   appendLog('[XLC] 游戏进程已退出 (code ' + d.code + ')', d.code === 0 ? 't-dim' : 't-warn');
   const byUser = !!d.byUser;
   resetLaunchState();
@@ -1557,6 +1574,212 @@ function renderTools(force) {
       window.lmc.openUrl(c.dataset.url);
     }));
 }
+
+/* ==================== 种子手册（独立页） ====================
+   消费现成的 saves:list，不另写 NBT 解析；搜索/筛选/备注合并全在前端，不产生 IPC。 */
+const SBK = window.lmc.seedbookCore;   /* 纯函数走 preload 暴露（渲染层没有 require） */
+const SEED = { list: [], notes: {}, sel: -1, loaded: false };
+async function renderSeedBook(force) {
+  const box = $('#seedList');
+  if (!box) return;
+  if (force || !SEED.loaded) {
+    box.innerHTML = '<div class="empty-sm">扫描存档中…</div>';
+    const [r, nr] = await Promise.all([
+      window.lmc.savesList().catch(e => ({ ok: false, error: e.message })),
+      window.lmc.seedbookGet().catch(() => ({ ok: true, notes: {} }))
+    ]);
+    if (!r.ok) { box.innerHTML = '<div class="empty-sm">扫描失败：' + esc(r.error || '') + '</div>'; return; }
+    SEED.notes = (nr && nr.notes) || {};
+    SEED.list = SBK.mergeNotes(r.saves || [], SEED.notes);
+    SEED.loaded = true;
+  }
+  paintSeedList();
+}
+function paintSeedList() {
+  const box = $('#seedList'); if (!box) return;
+  const q = ($('#seedSearch') && $('#seedSearch').value) || '';
+  const f = ($('#seedFilter') && $('#seedFilter').value) || 'all';
+  const items = SBK.filterSaves(SEED.list, q, f);
+  box.innerHTML = '';
+  if (!items.length) {
+    box.innerHTML = '<div class="empty-sm">' + (SEED.list.length ? '没有匹配的存档' : '没有找到存档') + '</div>';
+    $('#seedDetail').innerHTML = '<div class="empty-sm">← 选择左侧存档查看种子详情</div>';
+    return;
+  }
+  items.forEach(it => {
+    /* 不要靠 indexOf(it)：筛选数组里的对象可能经过 mergeNotes 拷贝，引用不一致会拿到 -1。
+       渲染时就按存档路径 + 实例回查真实下标，稳定且与筛选无关。 */
+    const realIdx = SEED.list.findIndex(x => x && x.path === it.path && (x.instance || '') === (it.instance || ''));
+    const card = el('div', 'save-card' + (realIdx === SEED.sel ? ' sel' : ''),
+      '<div class="sc-main"><b>' + esc(it.levelName || it.name) + '</b>' +
+      '<span>种子 ' + esc(SBK.seedShort(it.seed)) + ' · MC ' + esc(it.mcVersion || '—') + '</span>' +
+      '<span>' + (it.lastPlayed ? esc(fmtFull(it.lastPlayed)) : '从未进入') + (it.instance ? ' · ' + esc(it.instance) : '') + '</span></div>' +
+      (it.seedNote ? '<span class="seed-note-dot" title="有备注"></span>' : ''));
+    card.addEventListener('click', () => {
+      SEED.sel = realIdx;
+      paintSeedList();
+      try { paintSeedDetail(); } catch (e) { window.__seedErr = String(e && e.stack || e); console.error('[seedbook] detail', e); }
+    });
+    box.appendChild(card);
+  });
+}
+function paintSeedDetail() {
+  const box = $('#seedDetail'); if (!box) return;
+  const w = SEED.list[SEED.sel];
+  if (!w) { box.innerHTML = '<div class="empty-sm">← 选择左侧存档查看种子详情</div>'; return; }
+  const seed = String(w.seed == null ? '' : w.seed);
+  const empty = SBK.seedEmptyText(seed);
+  const sp = w.spawn;
+  box.innerHTML =
+    '<h3>' + esc(w.levelName || w.name) + '</h3>' +
+    '<p style="color:var(--tx2);font-size:12px;margin:4px 0 12px">' +
+      esc(w.name) + (w.instance ? ' · 实例 ' + esc(w.instance) : ' · 全局存档') + '</p>' +
+    '<div class="seed-grid">' +
+      '<div><b>种子</b><span class="seed-seed">' + esc(seed || '—') + '</span></div>' +
+      '<div><b>MC 版本</b><span>' + esc(w.mcVersion || '—') + '</span></div>' +
+      '<div><b>出生点</b><span>' + (sp ? esc(sp.x + ' / ' + sp.y + ' / ' + sp.z) + ' · ' + esc(w.spawnDim || 'overworld') : '—') + '</span></div>' +
+      '<div><b>游戏天数</b><span>' + esc(String(w.day || 0)) + '</span></div>' +
+      '<div><b>难度</b><span>' + esc(w.difficultyName || '—') + (w.hardcore ? ' · 硬核' : '') + '</span></div>' +
+      '<div><b>区块数 / 占用</b><span>' + esc(String(w.regions || 0)) + ' · ' + esc(fmtSizeB(w.size)) + '</span></div>' +
+      '<div><b>存档路径</b><span style="font-size:11px">' + esc(w.path) + '</span></div>' +
+    '</div>' +
+    (empty ? '<div class="empty-sm" style="color:var(--tx3)">' + esc(empty) + '</div>' : '') +
+    '<div style="margin-top:12px"><label style="font-size:12px;color:var(--tx2)">备注</label>' +
+      '<textarea id="seedNote" rows="3" placeholder="记点什么，比如这个种子打算怎么玩…" style="width:100%;margin-top:5px">' + esc(w.seedNote || '') + '</textarea></div>' +
+    '<div style="margin-top:9px"><label style="font-size:12px;color:var(--tx2)">标签（逗号分隔）</label>' +
+      '<input type="text" id="seedTags" value="' + esc((w.seedTags || []).join(', ')) + '" placeholder="生存, 空岛, 建筑" style="width:100%;margin-top:5px"></div>' +
+    '<div class="seed-actions">' +
+      '<button class="btn ghost" id="btnSeedSaveNote">保存备注</button>' +
+      '<button class="btn ghost" id="btnSeedCopy">复制种子</button>' +
+      '<button class="btn ghost" id="btnSeedOpenDir">打开目录</button>' +
+      '<button class="btn ghost" id="btnSeedLaunch">用此存档启动</button>' +
+      '<button class="btn primary" id="btnSeedMap"' + (seed ? '' : ' disabled') + '>打开种子地图</button>' +
+    '</div>';
+  $('#btnSeedSaveNote').addEventListener('click', async () => {
+    const note = $('#seedNote').value;
+    const tags = $('#seedTags').value.split(/[,，]/).map(x => x.trim()).filter(Boolean);
+    const r = await window.lmc.seedbookSave({ instance: w.instance || '', savePath: w.path, note, tags });
+    if (!r || !r.ok) { toast((r && r.error) || '备注保存失败', 'error'); return; }
+    /* 只更新本地状态 + toast，不整页重扫 */
+    w.seedNote = note; w.seedTags = tags; w.seedUpdatedAt = r.entry.updatedAt;
+    toast('备注已保存'); paintSeedList();
+  });
+  $('#btnSeedCopy').addEventListener('click', async () => {
+    if (!seed) { toast('这个存档没有种子', 'warn'); return; }
+    await window.lmc.copyText(seed); toast('种子已复制');
+  });
+  $('#btnSeedOpenDir').addEventListener('click', () => window.lmc.openPath(w.path));
+  $('#btnSeedLaunch').addEventListener('click', () => {
+    const versionId = w.instance || ($('#selVersion') && $('#selVersion').value);
+    if (!versionId || !S.installed.some(v => v.id === versionId)) { toast('找不到对应实例，请先在实例页安装', 'warn'); return; }
+    selectVersion(versionId, true);
+    startGame({ versionId, world: w.name, reason: '以存档「' + (w.levelName || w.name) + '」启动 ' + versionId + ' …' });
+  });
+  const mapBtn = $('#btnSeedMap');
+  if (mapBtn) mapBtn.addEventListener('click', () => {
+    if (!seed) { toast('这个存档没有种子', 'warn'); return; }
+    window.lmc.seedmapOpen({ seed, platform: 'java', dimension: 'overworld' });
+  });
+}
+$('#btnSeedBook').addEventListener('click', () => gotoPage('seeds'));
+$('#btnSeedBookBack').addEventListener('click', () => gotoPage('home'));
+$('#btnSeedRefresh').addEventListener('click', () => { SEED.loaded = false; renderSeedBook(true); toast('已重新扫描存档'); });
+if ($('#seedSearch')) $('#seedSearch').addEventListener('input', paintSeedList);   /* 纯前端，不打 IPC */
+if ($('#seedFilter')) $('#seedFilter').addEventListener('change', paintSeedList);
+
+/* ==================== 多实例会话 ==================== */
+const SESS = { timer: 0, creating: false };
+function stopSessionTimer() { if (SESS.timer) { clearInterval(SESS.timer); SESS.timer = 0; } }
+function startSessionTimer() {
+  if (SESS.timer) return;
+  SESS.timer = setInterval(() => {
+    if (!$('#page-sessions') || !$('#page-sessions').classList.contains('active')) { stopSessionTimer(); return; }
+    const rows = $$('#sessionList .session-card');
+    rows.forEach(card => {
+      const t = card.querySelector('.session-uptime');
+      if (!t || !card.dataset.started) return;
+      const sec = Math.max(0, Math.floor((Date.now() - Number(card.dataset.started)) / 1000));
+      t.textContent = sec < 60 ? sec + ' 秒' : Math.floor(sec / 60) + ' 分 ' + (sec % 60) + ' 秒';
+    });
+  }, 1000);
+}
+async function renderSessions() {
+  const box = $('#sessionList'); if (!box) return;
+  let r;
+  try { r = await window.lmc.sessionList(); }
+  catch (e) { box.innerHTML = '<div class="empty-sm">读取会话失败：' + esc(e.message) + '</div>'; return; }
+  const list = (r && r.sessions) || [];
+  if (!list.length) {
+    box.innerHTML = '<div class="empty-sm">当前没有正在运行的会话 —— 在实例页点「并行」，或点上方「新建会话」</div>';
+    stopSessionTimer(); return;
+  }
+  box.innerHTML = '';
+  list.forEach(s => {
+    const badge = s.state === 'preparing' ? '准备中' : '运行中';
+    const card = el('div', 'card session-card',
+      '<div class="session-top"><b>' + esc(instName({ id: s.versionId })) + '</b>' +
+        '<span class="session-badge ' + esc(s.state) + '">' + badge + '</span></div>' +
+      '<div class="session-meta"><span>' + esc(s.versionId) + '</span><span>玩家 ' + esc(s.username || '—') + '</span>' +
+        '<span>PID ' + esc(String(s.pid || '—')) + '</span><span class="session-uptime">' +
+        (s.startedAt ? Math.max(0, Math.floor((Date.now() - s.startedAt) / 1000)) + ' 秒' : '—') + '</span></div>' +
+      '<div class="session-term">' + esc((s.logs || []).join('\n') || '（暂无日志）') + '</div>' +
+      '<div class="session-acts">' +
+        '<button class="btn ghost act-stop"' + (s.state === 'preparing' ? ' disabled title="准备阶段暂不可取消"' : '') + '>' +
+          (s.state === 'preparing' ? '准备中…' : '关闭此实例') + '</button>' +
+        '<button class="btn ghost act-dir">打开实例目录</button>' +
+        '<button class="btn ghost act-home">切到主页</button>' +
+      '</div>');
+    card.dataset.started = String(s.startedAt || 0);
+    card.querySelector('.act-stop').addEventListener('click', async () => {
+      if (!(await askConfirm('关闭会话「' + esc(s.versionId) + '」（PID ' + s.pid + '）？', { danger: true }))) return;
+      const rr = await window.lmc.sessionStop(s.slot);
+      if (!rr || !rr.ok) toast((rr && rr.error) || '关闭失败', 'warn');
+      else { toast('已请求关闭'); renderSessions(); }
+    });
+    card.querySelector('.act-dir').addEventListener('click', () => {
+      window.lmc.openPath(pathForInstance(s.versionId));
+    });
+    card.querySelector('.act-home').addEventListener('click', () => gotoPage('home'));
+    box.appendChild(card);
+  });
+  startSessionTimer();
+}
+/* 实例目录：与实例页一致口径（gameDir/versions/<id>） */
+function pathForInstance(versionId) {
+  const gd = (S.config && S.config.gameDir) || '';
+  return gd ? (gd.replace(/[\\/]+$/, '') + '\\versions\\' + versionId) : '';
+}
+$('#btnSessions').addEventListener('click', () => gotoPage('sessions'));
+$('#btnSessionAdd').addEventListener('click', () => openSessionForm());
+async function openSessionForm() {
+  if (SESS.creating) return;
+  SESS.creating = true;
+  try {
+    const opts = S.installed.map(v => '<option value="' + esc(v.id) + '">' + esc(instName(v)) + '（' + esc(v.loader || 'Vanilla') + '）</option>').join('');
+    const worlds = (S.saves || []).map(w => '<option value="' + esc(w.name) + '">' + esc(w.name) + (w.instance ? ' · ' + esc(w.instance) : '') + '</option>').join('');
+    const ok = await askConfirm(
+      '<div style="min-width:340px;text-align:left">' +
+      '<p style="margin:0 0 10px">选择一个已安装的实例，以独立会话并行启动：</p>' +
+      '<label style="font-size:12px">实例</label><select id="sfVer" style="width:100%;margin:4px 0 10px">' + opts + '</select>' +
+      '<label style="font-size:12px">存档（可选）</label><select id="sfWorld" style="width:100%;margin:4px 0 10px"><option value="">（默认存档）</option>' + worlds + '</select>' +
+      '<label style="font-size:12px">玩家名</label><input id="sfName" type="text" value="' + esc(($('#inpName') && $('#inpName').value) || 'Steve') + '" style="width:100%;margin-top:4px">' +
+      '</div>', { title: '新建并行会话', okText: '并行启动' });
+    if (!ok) return;
+    const ver = $('#sfVer') && $('#sfVer').value;
+    if (!ver) { toast('请先安装一个实例', 'warn'); return; }
+    const world = $('#sfWorld') && $('#sfWorld').value;
+    const username = (($('#sfName') && $('#sfName').value) || '').trim() || 'Steve';
+    const slot = window.lmc.sessionCore.makeSlot(ver);
+    const r = await window.lmc.launch({ versionId: ver, username, world: world || null, slot });
+    if (r && r.started === false) { toast(r.error || '启动失败', 'warn'); return; }
+    toast('会话已开始准备，可在会话页看进度');
+    gotoPage('sessions');
+  } finally { SESS.creating = false; }
+}
+/* 会话列表变化推送：停留会话页时实时刷新 */
+window.lmc.on('launch:session', () => {
+  if ($('#page-sessions') && $('#page-sessions').classList.contains('active')) renderSessions();
+});
 
 async function renderSavesPage(force) {
   const box = $('#savesList');
@@ -4330,6 +4553,15 @@ function renderInstances() {
     const act = row.querySelector('.v-act');
     const play = el('button', 'btn primary', '<svg class="ic sm"><use href="#i-play"/></svg> 启动');
     play.addEventListener('click', () => { selectVersion(v.id, true); startGame({ versionId: v.id }); });
+    /* 并行：主按钮语义不变（一次一个主会话），这条走独立 slot 起第二个实例 */
+    const par = el('button', 'btn ghost', '<svg class="ic sm"><use href="#i-layers"/></svg> 并行');
+    par.addEventListener('click', async () => {
+      const slot = window.lmc.sessionCore.makeSlot(v.id);
+      const r = await window.lmc.launch({ versionId: v.id, username: ($('#inpName') && $('#inpName').value.trim()) || 'Steve', world: null, slot });
+      if (r && r.started === false) { toast(r.error || '启动失败', 'warn'); return; }
+      toast('会话已开始准备，可在会话页看进度');
+      gotoPage('sessions');
+    });
     const rn = el('button', 'btn ghost', '重命名');
     rn.addEventListener('click', () => {
       const nameDiv = row.querySelector('.v-name');

@@ -4,6 +4,8 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
    渲染层拿不到 require，但这段逻辑在单测里被覆盖（qa/modver-unit.js），
    走 preload 挂进桥里，避免在 renderer 里再抄一份慢慢跑偏。 */
 const MODVER = require('./src/modver-core');
+const SEEDBOOK_CORE = require('./src/seedbook-core');
+const SESSION_CORE = require('./src/session-core');
 
 contextBridge.exposeInMainWorld('lmc', {
   getConfig: () => ipcRenderer.invoke('config:get'),
@@ -74,6 +76,9 @@ contextBridge.exposeInMainWorld('lmc', {
   modrinthModPage: (p) => ipcRenderer.invoke('modrinth:mod-page', p),
   /* 模组版本页的纯函数（排序 / 分组 / 依赖计数），同 src/modver-core.js */
   modver: MODVER,
+  /* 种子手册 / 会话页的纯函数（与 src/*-core.js 同源，单测覆盖） */
+  seedbookCore: SEEDBOOK_CORE,
+  sessionCore: SESSION_CORE,
   modrinthInstallModpack: (p) => ipcRenderer.invoke('modrinth:install-modpack', p),
   modrinthInstallPack: (p) => ipcRenderer.invoke('modrinth:install-pack', p),
   /* 世界（存档）下载：CurseForge 源，装进 gameDir/saves/<名字> */
@@ -200,6 +205,12 @@ contextBridge.exposeInMainWorld('lmc', {
   pluginPageTheme: (p) => ipcRenderer.invoke('plugin:page-theme', p),
   seedmapPlatforms: () => ipcRenderer.invoke('plugin:seedmap-platforms'),
   seedmapOpen: (p) => ipcRenderer.invoke('plugin:seedmap-open', p),
+  /* 种子手册备注（DATA_DIR/seedbook.json，key=instance|存档目录名） */
+  seedbookGet: () => ipcRenderer.invoke('seedbook:get'),
+  seedbookSave: (p) => ipcRenderer.invoke('seedbook:save', p),
+  /* 多实例会话：纯数据快照 + 关闭指定会话 */
+  sessionList: () => ipcRenderer.invoke('session:list'),
+  sessionStop: (slot) => ipcRenderer.invoke('session:stop', { slot }),
   /* 插件：一键开服 */
   serverCores: () => ipcRenderer.invoke('server:cores'),
   serverVersions: (p) => ipcRenderer.invoke('server:versions', p),
@@ -229,7 +240,7 @@ contextBridge.exposeInMainWorld('lmc', {
   on: (channel, cb) => {
     const ON_CHANNELS = [
       'app:status', 'app:toast', 'install:progress', 'install:speed', 'install:done',
-      'launch:log', 'launch:exit', 'launch:stage', 'mp:progress', 'win:maximized',
+      'launch:log', 'launch:exit', 'launch:stage', 'launch:session', 'mp:progress', 'win:maximized',
       'server:log', 'server:progress', 'server:state',
       'update:progress', 'update:available', 'account:ms-progress', 'plugin:cfg-changed',
       'translator:progress', 'translator:drop', 'repair:progress',

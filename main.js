@@ -164,6 +164,12 @@ try {
    → **1.5-rc1（1.5 候选版：社区内嵌网页的导航判定与路径白名单统一到 webguard-core，站外链接交系统浏览器、file:// / 内网 / 169.254.169.254 / javascript: 一律拦下；修 26.1-Fabric 起不来 —— 同一 maven artifact 只保留一个版本避免 duplicate classes，实例漏写加载器本体时启动自动补下；崩溃诊断只读报告开头 256KB，超大报告不再撑爆内存；检查更新与下载更新统一改走官网下载页，GitHub 只在官网连不上时兜底；新增 NSIS 向导式安装版 Setup，装机不用手动拷文件）**
    → **1.5（正式版：下载页三个「整页」定稿 —— 装 MOD、装游戏、装整合包/资源包/光影/数据包全是整页挑选；社区搬到线上正式站点（主窗口内嵌、分类与帖子列表完整显示），问题反馈一键开 GitHub 议题；游戏设置新增「世界」页签（BlueMap 渲染 3D 地图）；诊断页可一键导出崩溃日志 zip；新增向导式安装版 Setup，装机不用手动拷文件，检查更新与下载更新统一官网优先、GitHub 兜底；修下载链的限流退避 / 临时文件自愈 / 代理不再永久拉黑，修 Quilt 加载器自愈 404（org.quiltmc）、Fabric 同名库重复导致起不来，堵上社区内网绕过（127 段与 IPv4-mapped IPv6），诊断卡不再整份读超大崩溃报告）**
    → **1.5.1（紧急修复：更新流程修对 —— 安装版用户在更新页下到便携版后点「运行安装包」，不再另起一个空白启动器（数据目录在下载目录里、账户全空、当前程序一个字节没变）；下载完成区改按「实际下到的是哪种包」给按钮：便携版只给「替换并重启」（覆盖当前程序文件再自动打开），安装版才给「运行安装包」；下载列表按当前是安装版还是便携版排序并标「推荐」；删掉用安装包覆盖便携版的「一键更新并重启」错路；主进程兜底拒绝把便携版当安装包运行）**
+   → **2.0-snapshot1（快照版 · 两大新功能：种子手册 + 多实例并行）**
+     种子手册用独立页面列全存档种子（含 1.21.9+ 新格式），前端搜索/筛选不打 IPC，
+     备注写 DATA_DIR/seedbook.json 且按「实例|存档目录名」隔离不串台，一键开种子地图；
+     多实例并行按「准备串行、运行并行」改造状态机 —— 版本链/Java/补全排队，
+     只有 spawn 出来的游戏进程并存，各会话日志/PID/退出各自隔离，主页大按钮语义不变。
+     另修侧栏「联机」与「多实例会话」撞图标（会话改用专属叠放窗口图标）。
   排序规则见 verParts/compareVer：版本号拆成「目标版本 + 阶段」两段比。
    早期 0 系列的预发布（Beta1.0 / Pre1 / RC1）目标版本算 0，任何正式版都盖过它们 ——
    所以 1.0 会让 RC1/Pre/Beta 用户收到更新；而带目标版本号的预发布（1.1-snapshot1）
@@ -172,7 +178,7 @@ try {
    —— 所以 1.1-pre1 比 1.1-snapshot2 新，装快照版的用户能收到这次更新。
    ⚠️ 1.0 老客户端只认「正式版形态」（带 snapshot/beta/pre/rc 的一律当 0 系列），
    要覆盖所有用户只能发这种纯版本号形态。 */
-const APP_VERSION = '1.5.1';
+const APP_VERSION = '2.0-snapshot1';
 
 /* ---------------- 诊断：启动器崩溃捕获 ---------------- */
 /* 同 logLine：自测进程的诊断记录也写到临时目录，不碰用户数据目录里的 boot.json / 崩溃记录 */
@@ -894,6 +900,11 @@ const MA_CORE = require('./src/modalign-core');
 /* 网页容器 / 路径白名单判定（纯函数，qa/webguard-unit.js）：
    社区 BrowserView 的导航放行、外部链接能否交给系统浏览器、内网地址判定、路径是否在允许的根内。 */
 const WG_CORE = require('./src/webguard-core');
+/* 种子手册 / 多实例会话的纯逻辑（单测在 qa/seedbook-unit.js、qa/session-unit.js） */
+const SBK_CORE = require('./src/seedbook-core');
+const SESS_CORE = require('./src/session-core');
+/* 新版 MC（26.x / 1.21.9+）natives 子目录判定（纯函数，qa/natives-unit.js） */
+const NATIVES_CORE = require('./src/natives-core');
 const RES_ZIP = require('./zipio');
 const RES_ST = { key: '', res: null, at: 0 };
 function resourcepacksDirFor(instance) {
@@ -1336,6 +1347,18 @@ function send(ch, payload) {
     if (payload.stage === 'done' && pct < 100) {
       payload = Object.assign({}, payload, { stage: 'ready', text: '游戏本体与加载器就绪' });
     }
+  }
+  /* launch:log 统一在这里补 slot：25 处发送点散落在整合包 / Java 安装等共用代码里，
+     逐个改既啰嗦又容易漏。准备阶段是串行的，当前 slot 记在 PREP_SLOT 上不会串；
+     spawn 之后的实时输出在 runLaunch 里显式带 slot（见 sendLaunchLog）。
+     渲染层兼容旧格式：没有 slot 的 payload 一律当 'main'。 */
+  if (ch === 'launch:log') {
+    /* 裸字符串（25 处老调用）算在当前准备会话上；显式对象尊重它带的 slot */
+    const pl = (typeof payload === 'string' || payload == null)
+      ? { slot: PREP_SLOT, line: String(payload == null ? '' : payload) }
+      : SESS_CORE.logPayload(payload);
+    if (pl.slot !== 'main') sessionLog(pl.slot, pl.line);
+    payload = pl;
   }
   /* install:speed 每 500ms 一条，自测时刷屏没意义（判定只看落盘结果的 [UI-JS] 标记），跳过日志 */
   if (SMOKE && ch !== 'install:speed') console.log('[ipc:' + ch + '] ' + (typeof payload === 'string' ? payload : JSON.stringify(payload)));
@@ -6490,9 +6513,46 @@ function restoreLauncherWindow(deps) {
   } catch (_) {}
 }
 /* 正在运行的游戏客户端进程（主页「启动游戏」按钮在游戏跑起来后会变成「关闭游戏」，走 launch:stop）
-   GAME_STOP_BY_USER：用户自己按的关闭 —— 退出时不报「异常退出」、不跑崩溃诊断 */
+   GAME_STOP_BY_USER：用户自己按的关闭 —— 退出时不报「异常退出」、不跑崩溃诊断
+   —— 1.5.1+ 多实例：SESSION_MAP 是权威状态（key=slot），GAME_PROC / GAME_STOP_BY_USER
+      保留为 main 会话的兼容别名，主页那条老链路一行不用改，并行会话走 SESSION_MAP。 */
 let GAME_PROC = null;
 let GAME_STOP_BY_USER = false;
+const SESSION_MAP = new Map();
+/* 准备闸门：版本链 / Java / 文件补全 / 备份会抢同一批文件，准备阶段必须串行；
+   spawn 成功就释放，运行阶段各会话并行。*/
+const PREP_GATE = SESS_CORE.createGate();
+/* 自动备份串行锁：两个会话同时退出时排队打包，不并发写同一份存档 zip */
+const BACKUP_LOCK = SESS_CORE.createBackupLock();
+/* 每个会话最近 20 行日志（给会话页的 terminal 用；主页 logPanel 只收 main） */
+const SESSION_LOGS = new Map();
+/* 当前正在准备的 slot（准备阶段串行，一个时刻只有一个）—— send() 给 launch:log 补 slot 用 */
+let PREP_SLOT = 'main';
+function sessionLog(slot, line) {
+  if (slot === 'main') return;
+  let a = SESSION_LOGS.get(slot);
+  if (!a) { a = []; SESSION_LOGS.set(slot, a); }
+  a.push(String(line));
+  if (a.length > 20) a.splice(0, a.length - 20);
+}
+/* 会话列表快照（纯数据，绝不序列化 child 对象） */
+function sessionList() {
+  const out = [];
+  for (const s of SESSION_MAP.values()) {
+    const snap = SESS_CORE.sessionSnapshot(s);
+    if (snap) { snap.logs = (SESSION_LOGS.get(s.slot) || []).slice(); out.push(snap); }
+  }
+  return out;
+}
+function broadcastSessions() {
+  try { send('launch:session', { sessions: sessionList() }); } catch (_) {}
+}
+function anyGameRunning() {
+  for (const s of SESSION_MAP.values()) {
+    if (s.proc && s.proc.exitCode === null && s.proc.exitCode !== undefined) return true;
+  }
+  return false;
+}
 /* 本次启动实际用的登录方式：ms（微软正版）/ authlib（外置登录）/ offline（离线）。
    启动成功的提示按它给文案 —— 原来不管什么账户都弹「离线模式」，
    正版玩家会以为自己掉线了（审计 F3）。 */
@@ -6530,24 +6590,57 @@ ipcMain.handle('instance:repair', async (_e, p) => {
   }
 });
 
-ipcMain.handle('launch:start', (_e, opts) => {
-  if (LAUNCHING) {
-    logLine('[launch] 已拦截重复启动请求（主进程启动锁）');
+ipcMain.handle('launch:start', async (_e, opts) => {
+  /* slot：主按钮不传 = 'main'（老语义一次一个）；并行会话由界面给 's-版本-时间戳'
+     versionId / slot 都过 basename 校验，防目录穿越（照 instance:repair 的范式） */
+  const rawSlot = (opts && opts.slot) || 'main';
+  const slot = SESS_CORE.safeId(rawSlot);
+  if (!slot) return { started: false, error: '会话标识无效' };
+  if (!SESS_CORE.safeId(opts && opts.versionId)) return { started: false, error: '版本标识无效' };
+  if (SESSION_MAP.has(slot)) {
+    logLine('[launch] 已拦截同 slot 重复启动: ' + slot);
+    return { started: false, error: '这个会话已经在运行/准备中' };
+  }
+  /* 准备阶段串行闸门：抢的是同一批版本链 / Java / 文件补全 / 备份文件。
+     主按钮保留「一次一个」：main 会话在跑就拒绝（不管它在准备还是运行）。 */
+  if (slot === 'main' && (LAUNCHING || GAME_PROC)) {
+    logLine('[launch] 已拦截重复启动请求（主会话一次一个）');
     return { started: false, error: '已有游戏正在启动/运行中，请等待其退出后再启动' };
   }
-  LAUNCHING = true;
-  runLaunch(opts)
+  const gate = PREP_GATE.acquire(slot);
+  if (!gate.ok) return { started: false, error: gate.error || '另一个会话正在准备，请稍候' };
+  if (gate.waited) { /* 排进队列了：等拿到闸门再走下面的准备链路 */
+    try { await gate.waited; } catch (e) { return { started: false, error: e.message }; }
+  }
+  LAUNCHING = true;   /* main 专用：准备阶段 */
+  PREP_SLOT = slot;
+  /* 先登记会话（准备中状态），会话页能立刻看到「准备中」 */
+  SESSION_MAP.set(slot, {
+    slot, versionId: String((opts && opts.versionId) || ''),
+    username: String((opts && opts.username) || ''), world: (opts && opts.world) || '',
+    proc: null, stopByUser: false, startedAt: Date.now(), pid: 0, state: 'preparing'
+  });
+  if (slot !== 'main') { SESSION_LOGS.set(slot, []); sessionLog(slot, '[XLC] 会话 ' + slot + ' 开始准备…'); }
+  broadcastSessions();
+  const release = () => { PREP_GATE.release(slot); broadcastSessions(); };
+  runLaunch(Object.assign({}, opts || {}, { slot }))
     .then((r) => { if (!(r && r.dryRun)) toast('游戏进程已启动（' + launchModeLabel() + '）'); })
     .catch(err => {
       LAUNCHING = false;
+      SESSION_MAP.delete(slot);
+      SESSION_LOGS.delete(slot);
+      PREP_SLOT = 'main';
       restoreLauncherWindow();   /* 启动流程中途失败也要确保窗口没被藏起来 */
-      toast('启动失败: ' + err.message, 'error'); setStatus('启动失败'); send('launch:exit', { code: -1, error: err.message });
+      toast('启动失败: ' + err.message, 'error'); setStatus('启动失败');
+      send('launch:exit', { slot, code: -1, error: err.message });
+      release();
     });
-  return { started: true };
+  return { started: true, slot };
 });
 async function runLaunch(opts) {
   const gd = config.gameDir;
   const versionId = opts.versionId;
+  const slot = SESS_CORE.safeId(opts && opts.slot) ? opts.slot : 'main';
   if (!versionId) throw new Error('请先选择一个版本');
   /* 分段耗时：启动慢时能直接从日志看出卡在哪一段（干跑自测也读这一行）。开销只有几次 Date.now */
   const T0 = Date.now();
@@ -6779,13 +6872,18 @@ async function runLaunch(opts) {
   /* 新版 native jar 里的 dll 带 windows/x64/org/lwjgl/... 深层路径；java.library.path
      只在 natives 根目录找 dll，所以把解出来的 dll 扁平复制到根目录（LWJGL 按文件名找）。 */
   try {
+    /* 先算出新版 json 声明的提取子目录：这些目录里可能有上一版遗留的旧 dll，
+       把它们拍平到根目录会倒灌覆盖本次刚解压的新 dll（PCL 升级加载器后尤其常见）。 */
+    const declaredSubs = NATIVES_CORE.nativesSubdirsFromJson(json);
     const flatDlls = [];
     const walk = (dir) => {
       for (const n of fs.readdirSync(dir)) {
         const p = path.join(dir, n);
         const st = fs.statSync(p);
-        if (st.isDirectory()) walk(p);
-        else if (/\.dll$/i.test(n) && path.dirname(p) !== nativesDir) flatDlls.push(p);
+        if (st.isDirectory()) {
+          if (dir === nativesDir && declaredSubs.indexOf(n) >= 0) continue;  /* 跳过声明的提取子目录 */
+          walk(p);
+        } else if (/\.dll$/i.test(n) && path.dirname(p) !== nativesDir) flatDlls.push(p);
       }
     };
     walk(nativesDir);
@@ -6793,6 +6891,29 @@ async function runLaunch(opts) {
       try { await fsp.copyFile(src, path.join(nativesDir, path.basename(src))); } catch (_) {}
     }
     if (flatDlls.length) logLine('[launch] natives: 已把 ' + flatDlls.length + ' 个 dll 放到目录根（java.library.path）');
+
+    /* 新版 MC（1.21.9+ / 26.x，PCL 2.13 等外部实例）的 arguments.jvm 会把
+       -Djava.library.path 指到 ${natives_directory}/java，还声明 lwjgl / jna / netty
+       等提取子目录。JVM 只认这些子目录，光把 dll 拍平到根会报
+       UnsatisfiedLinkError: Failed to locate library: lwjgl.dll（PCL 能跑、XLC 不能）。
+       从 json 声明里算出当前平台的子目录，把根目录的 dll 同步过去；老版本没有这
+       类声明 → subs 为空 → 保持原来的「只在根目录」行为，不动。 */
+    const subs = declaredSubs;
+    if (NATIVES_CORE.needSyncSubdirs(subs)) {
+      const rootDlls = fs.readdirSync(nativesDir).filter(n => /\.dll$/i.test(n) &&
+        fs.statSync(path.join(nativesDir, n)).isFile());
+      let synced = 0;
+      for (const sub of subs) {
+        const subDir = path.join(nativesDir, sub);
+        await fsp.mkdir(subDir, { recursive: true });
+        for (const dll of rootDlls) {
+          try { await fsp.copyFile(path.join(nativesDir, dll), path.join(subDir, dll)); synced++; }
+          catch (_) {}
+        }
+      }
+      logLine('[launch] natives: 新版实例 —— 已同步 ' + synced + ' 份 dll 到子目录 ' + subs.join(' / ') +
+        '（java.library.path / SharedLibraryExtractPath 指向这里）');
+    }
   } catch (_) {}
   mark('natives');
 
@@ -6918,6 +7039,8 @@ async function runLaunch(opts) {
   /* 干跑：测速用。走完整条准备链路后原地返回，不 spawn 游戏进程（也就不会真的开游戏）。 */
   if (LAUNCH_DRYRUN) {
     LAUNCHING = false;
+    PREP_GATE.release(slot);  /* 干跑也要释放准备闸门 */
+    SESSION_MAP.delete(slot);
     /* 自测用：把最终 classpath 打出来，方便断言「实例缺的库到底有没有补进命令行」 */
     if (process.env.XLC_LAUNCH_CP_DUMP) {
       console.log('[LAUNCH-CP] ' + cpList.join('|'));
@@ -6997,14 +7120,29 @@ async function runLaunch(opts) {
   /* 启动器可见性（设置 → 启动 → 启动器可见性）：等进程**真的 spawn 成功**再安排隐藏，
      免得「启动失败/进程秒退」时窗口被藏在一个没有游戏的世界里
      （见 scheduleLauncherHide / restoreLauncherWindow 的注释）。 */
-  try {
-    const vis = config.launcherVisibility || 'keep';
-    child.once('spawn', () => { try { scheduleLauncherHide(vis, child); } catch (_) {} });
-  } catch (_) {}
-  /* 记下进程 → 主页按钮自此变成「关闭游戏」；进程真起来了才通知（启动流程前面还有 Java 下载 / 校验） */
-  GAME_PROC = child;
-  GAME_STOP_BY_USER = false;
-  send('launch:stage', { stage: 'running', pid: child.pid, versionId });
+  /* 启动器只在 main 会话「游戏起来后隐藏」—— 并行会话绝不藏窗口，否则用户找不到界面关会话 */
+  if (SESS_CORE.shouldHideForSlot(slot)) {
+    try {
+      const vis = config.launcherVisibility || 'keep';
+      child.once('spawn', () => { try { scheduleLauncherHide(vis, child); } catch (_) {} });
+    } catch (_) {}
+  }
+  /* 记下进程 → 主页按钮自此变成「关闭游戏」；进程真起来了才通知（启动流程前面还有 Java 下载 / 校验）
+     ⚠ 准备阶段到此结束：spawn 成功立刻释放闸门，别的会话可以开始准备；运行阶段并行。 */
+  const sess = SESSION_MAP.get(slot);
+  if (sess) {
+    sess.proc = child; sess.pid = child.pid || 0; sess.state = 'running';
+    sess.versionId = versionId;
+    sess.username = String((opts && opts.username) || '');
+    sess.world = (opts && opts.world) || '';
+    sess.startedAt = Date.now();
+    sess.stopByUser = false;
+  }
+  if (slot === 'main') { GAME_PROC = child; GAME_STOP_BY_USER = false; }
+  PREP_GATE.release(slot);
+  PREP_SLOT = 'main';
+  broadcastSessions();
+  send('launch:stage', { slot, stage: 'running', pid: child.pid, versionId });
   setStatus('游戏中');
   /* 最近游玩记录：进程成功拉起即记一条（同名去重、最多 5 条） */
   try {
@@ -7018,48 +7156,53 @@ async function runLaunch(opts) {
     buf += data.toString('utf8');
     const lines = buf.split(/\r?\n/);
     buf = lines.pop();
-    for (const line of lines) if (line.trim()) send('launch:log', line);
+    /* 显式带 slot：spawn 之后多个进程同时在输出，不能靠 PREP_SLOT 猜 */
+    for (const line of lines) if (line.trim()) send('launch:log', { slot, line });
   };
   child.stdout.on('data', stream);
   child.stderr.on('data', stream);
   child.on('error', (err) => {
-    LAUNCHING = false;
+    if (slot === 'main') LAUNCHING = false;
     if (GAME_PROC === child) GAME_PROC = null;
-    send('launch:stage', { stage: 'idle' });
+    SESSION_MAP.delete(slot);
+    SESSION_LOGS.delete(slot);
+    broadcastSessions();
+    send('launch:stage', { slot, stage: 'idle' });
     /* spawn 失败（Java 路径不对 / 权限不足 / 被杀软拦）也必须把窗口带回前台：
        否则在「启动器可见性 = 隐藏」下，用户点完启动界面就没了，看起来像启动器被关了 */
     restoreLauncherWindow();
     toast('游戏进程启动失败: ' + err.message, 'error');
   });
   child.on('exit', (code) => {
-    LAUNCHING = false; /* 游戏进程退出，释放主进程启动锁 */
-    const byUser = GAME_STOP_BY_USER;   /* 用户自己按的「关闭游戏」 */
-    if (GAME_PROC === child) GAME_PROC = null;
-    GAME_STOP_BY_USER = false;
-    /* 游戏退出后把因「启动器可见性」藏起来的主窗口收回来，否则用户会以为启动器被关掉了；
-       顺带清掉可能还挂着的隐藏定时器（进程秒退时它本会把窗口藏掉） */
-    restoreLauncherWindow();
-    /* 内置插件「存档备份」：游戏退出后再备一次（这次覆盖本次游玩全部进度）。
-       延迟 2.5 秒 —— 进程刚退时 region 文件可能还在 flush，太早打包会读到半截文件。
-       定时器登记在 EXIT_BAK_TIMER 里：玩家这时关启动器，before-quit 会接管并等它跑完。 */
+    if (slot === 'main') LAUNCHING = false;
+    /* 每个会话独立记 byUser：关 A 不会把 B 的退出也标成「用户关的」（各自 stopByUser） */
+    const cur = SESSION_MAP.get(slot);
+    const byUser = cur ? !!cur.stopByUser : (slot === 'main' ? GAME_STOP_BY_USER : false);
+    if (GAME_PROC === child) { GAME_PROC = null; GAME_STOP_BY_USER = false; }
+    SESSION_MAP.delete(slot);              /* 已退出 → 从会话表移除，会话页不再显示 */
+    broadcastSessions();
+    /* 只有 main 会话退出才恢复窗口（并行会话从不隐藏窗口，也不需要恢复） */
+    if (slot === 'main') restoreLauncherWindow();
+    /* 内置插件「存档备份」：每个会话退出都触发（延迟等 region flush + before-quit 接管
+       仍走 scheduleExitBackup；串行锁在 autoBackupSaves 里，两个会话不会并发打包同一存档） */
     scheduleExitBackup();
-    send('launch:stage', { stage: 'idle', code, byUser });
-    setStatus('就绪');
+    send('launch:stage', { slot, stage: 'idle', code, byUser });
+    if (slot === 'main') setStatus('就绪');
     /* 主动关闭属于正常收尾：taskkill 出来的退出码当然不是 0，但这不是崩溃 ——
        不报「异常退出」、也不跑崩溃诊断（否则每次关游戏都弹一次诊断，很吵） */
     if (byUser) {
-      toast('游戏已关闭');
-      send('launch:exit', { code, byUser: true });
+      if (slot === 'main') toast('游戏已关闭');
+      send('launch:exit', { slot, code, byUser: true });
       return;
     }
-    toast(code === 0 ? '游戏已退出' : '游戏已退出（代码 ' + code + '）', code === 0 ? 'ok' : 'warn');
+    if (slot === 'main') toast(code === 0 ? '游戏已退出' : '游戏已退出（代码 ' + code + '）', code === 0 ? 'ok' : 'warn');
     if (code !== 0) {
-      /* 异常退出：自动跑一次崩溃诊断，结果随 launch:exit 发给界面 */
+      /* 异常退出：只对**这个 slot 自己的 versionId** 跑诊断，不串到别的实例 */
       diagnoseGameCrash(gd, versionId).then(diag => {
-        send('launch:exit', { code, diag });
-      }).catch(() => send('launch:exit', { code }));
+        send('launch:exit', { slot, code, diag });
+      }).catch(() => send('launch:exit', { slot, code }));
     } else {
-      send('launch:exit', { code });
+      send('launch:exit', { slot, code });
     }
   });
   return child;
@@ -7106,12 +7249,16 @@ async function launchTimingProbe(arg) {
 /* 关闭正在运行的游戏（主页按钮变「关闭游戏」后点它走这里）。
    一律收整棵进程树：游戏本体是 java.exe，但模组 / 参数可能再 fork 出子进程，
    只杀父进程会留下一堆孤儿 java 继续吃内存。 */
-ipcMain.handle('launch:stop', () => {
-  const c = GAME_PROC;
+/* 关闭指定会话（launch:stop 与 session:stop 共用，只有这一套 taskkill 逻辑） */
+function stopSessionBySlot(slot) {
+  const sess = SESSION_MAP.get(slot);
+  const c = slot === 'main' ? GAME_PROC : (sess && sess.proc);
   if (!c || !c.pid) return { ok: false, error: '当前没有正在运行的游戏' };
   if (c.exitCode !== null && c.exitCode !== undefined) return { ok: false, error: '游戏进程已经结束了' };
-  logLine('[launch] 用户请求关闭游戏 pid=' + c.pid + '（收整棵进程树）');
-  GAME_STOP_BY_USER = true;
+  logLine('[launch] 用户请求关闭会话 ' + slot + ' pid=' + c.pid + '（收整棵进程树）');
+  /* 每个会话独立标记：关 A 不会被 B 的退出事件当成「用户关的」 */
+  if (sess) sess.stopByUser = true;
+  if (slot === 'main') GAME_STOP_BY_USER = true;
   try {
     if (process.platform === 'win32') {
       spawnSync('taskkill', ['/PID', String(c.pid), '/T', '/F'], { stdio: 'ignore', timeout: 8000 });
@@ -7119,10 +7266,25 @@ ipcMain.handle('launch:stop', () => {
       try { process.kill(-c.pid, 'SIGTERM'); } catch (_) { c.kill('SIGTERM'); }
     }
   } catch (e) {
-    GAME_STOP_BY_USER = false;
+    if (sess) sess.stopByUser = false;
+    if (slot === 'main') GAME_STOP_BY_USER = false;
     return { ok: false, error: e.message };
   }
-  return { ok: true, pid: c.pid };
+  return { ok: true, pid: c.pid, slot };
+}
+ipcMain.handle('launch:stop', (_e, p) => {
+  /* 默认 'main'：主页老按钮不传参数；会话页传 { slot } 关指定会话 */
+  const slot = (p && typeof p.slot === 'string' && SESS_CORE.safeId(p.slot)) ? p.slot : 'main';
+  return stopSessionBySlot(slot);
+});
+
+/* 会话页：纯数据快照（不序列化 child）+ 关闭指定会话（转给 launch:stop 的同一套逻辑） */
+ipcMain.handle('session:list', () => ({ ok: true, sessions: sessionList() }));
+ipcMain.handle('session:stop', async (_e, p) => {
+  const slot = (p && typeof p.slot === 'string') ? p.slot : 'main';
+  if (!SESS_CORE.safeId(slot)) return { ok: false, error: '会话标识无效' };
+  /* 走与 launch:stop 完全相同的入口：single source of truth，不写第二套 taskkill */
+  return stopSessionBySlot(slot);
 });
 
 /* ---------------- 目录扫描 / 导入 ---------------- */
@@ -7555,6 +7717,48 @@ ipcMain.handle('saves:list', async () => {
     res.sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0));
     return { ok: true, gameDir: config.gameDir, saves: res };
   } catch (e) { return { ok: false, error: e.message, saves: [] }; }
+});
+
+/* ---------------- 种子手册备注（DATA_DIR/seedbook.json）----------------
+   key = instance|basename(savePath)：全局存档与隔离实例的同名存档各记各的。
+   读文件损坏返回 {}（不崩）；写走 tmp + fsync + rename 原子替换。 */
+const SEEDBOOK_PATH = () => path.join(DATA_DIR, 'seedbook.json');
+function readSeedbook() {
+  try { return SBK_CORE.parseNotes(fs.readFileSync(SEEDBOOK_PATH(), 'utf8')); }
+  catch (e) {
+    if (e && e.code !== 'ENOENT') logLine('[seedbook] 备注文件读取失败，按空表处理: ' + e.message);
+    return {};
+  }
+}
+ipcMain.handle('seedbook:get', () => {
+  try { return { ok: true, notes: readSeedbook() }; }
+  catch (e) { return { ok: false, error: e.message, notes: {} }; }
+});
+ipcMain.handle('seedbook:save', (_e, p) => {
+  try {
+    const key = SBK_CORE.noteKey(p && p.instance, p && p.savePath);
+    if (!key || key === '|') return { ok: false, error: '存档标识无效' };
+    const notes = readSeedbook();
+    notes[key] = {
+      note: String((p && p.note) || '').slice(0, 20000),
+      tags: Array.isArray(p && p.tags) ? p.tags.filter(t => typeof t === 'string' && t.trim()).map(t => t.trim().slice(0, 64)).slice(0, 32) : [],
+      updatedAt: Date.now()
+    };
+    const file = SEEDBOOK_PATH();
+    const tmp = file + '.xlc-tmp';
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const fd = fs.openSync(tmp, 'w');
+    try {
+      fs.writeFileSync(fd, JSON.stringify(notes, null, 2));
+      try { fs.fsyncSync(fd); } catch (_) {}
+    } finally { try { fs.closeSync(fd); } catch (_) {} }
+    fs.renameSync(tmp, file);
+    return { ok: true, key, entry: notes[key] };
+  } catch (e) {
+    try { fs.unlinkSync(SEEDBOOK_PATH() + '.xlc-tmp'); } catch (_) {}
+    logLine('[seedbook] 备注保存失败: ' + e.message);
+    return { ok: false, error: e.message };
+  }
 });
 /* 已加载区块预览：读 region 高度图 → 逐列着色 → PNG
  * ⚠️ 这条链路**不许任何缓存**（用户明确要求：每次预览都现场检测区块文件）——
@@ -8269,9 +8473,10 @@ async function autoBackupSavesInner(phase, budgetMs) {
   } finally { AUTO_BAK_BUSY = false; }
   return { ok: true, done };
 }
-/* 包一层只为了拿到「在跑的 Promise」给 before-quit 用（不改动内部逻辑） */
+/* 包一层：BACKUP_LOCK 把多个会话的备份排队串行（不并发写同一份存档 zip），
+   同时把「在跑的 Promise」交给 before-quit 等它跑完。 */
 function autoBackupSaves(phase, budgetMs) {
-  const p = autoBackupSavesInner(phase, budgetMs);
+  const p = BACKUP_LOCK.run(() => autoBackupSavesInner(phase, budgetMs));
   BAK_INFLIGHT = p;
   return p.finally(() => { if (BAK_INFLIGHT === p) BAK_INFLIGHT = null; });
 }
@@ -11519,16 +11724,34 @@ app.on('before-quit', (e) => {
      原来的实现会让这次备份**静默消失**（定时器随进程死掉 / zip 留半截）。
      这里先拦下退出：还在延迟里就立刻开始备份，已经在跑就等它，最多 3 秒。
      超时放弃并写日志 —— 宁可少等，也不能让启动器关不掉。 */
-  if (!QUIT_BAK_WAITED && (EXIT_BAK_TIMER || BAK_INFLIGHT)) {
+  /* 多实例：有会话在跑也要等它收完（不是只等 GAME_PROC 那个），全部 stopByUser 后退出。
+     与备份等待合并成一次 preventDefault，避免两个分支各调一次 app.quit() 造成重入。 */
+  const living = [];
+  for (const [slot, s] of SESSION_MAP) if (s.proc && s.proc.exitCode === null && s.proc.exitCode !== undefined) living.push(slot);
+  const needBackup = !QUIT_BAK_WAITED && (EXIT_BAK_TIMER || BAK_INFLIGHT);
+  if (living.length || needBackup) {
     QUIT_BAK_WAITED = true;
     e.preventDefault();
+    if (living.length) {
+      logLine('[app] before-quit：等待 ' + living.length + ' 个游戏会话退出（' + living.join(', ') + '）');
+      for (const slot of living) stopSessionBySlot(slot);
+    }
     if (EXIT_BAK_TIMER) { clearTimeout(EXIT_BAK_TIMER); EXIT_BAK_TIMER = null; logLine('[backup] 退出时发现待执行的「退出后备份」，立即开始'); }
-    const job = (BAK_INFLIGHT || autoBackupSaves('exit', 90000)).catch(() => {});
-    const timeout = new Promise(r => setTimeout(() => r('timeout'), 3000));
-    Promise.race([job, timeout]).then(r => {
-      logLine(r === 'timeout'
-        ? '[backup] 退出等待超时（3s），放弃未完成的自动备份'
-        : '[backup] 退出前已等待自动备份完成');
+    const jobs = [];
+    if (needBackup) jobs.push((BAK_INFLIGHT || autoBackupSaves('exit', 90000)).catch(() => {}));
+    if (living.length) {
+      /* 等每个会话的 exit 事件：轮询进程 exitCode，最多 5 秒 */
+      jobs.push(new Promise(resolve => {
+        const t0 = Date.now();
+        const tick = setInterval(() => {
+          const alive = [...SESSION_MAP.values()].filter(s => s.proc && s.proc.exitCode === null && s.proc.exitCode !== undefined);
+          if (!alive.length || Date.now() - t0 > 5000) { clearInterval(tick); resolve(); }
+        }, 100);
+      }));
+    }
+    const timeout = new Promise(r => setTimeout(() => r('timeout'), 5000));
+    Promise.race([Promise.all(jobs), timeout]).then(r => {
+      logLine(r === 'timeout' ? '[app] 退出等待超时（5s），强制结束剩余会话' : '[app] 退出前所有会话已收完');
       app.quit();
     });
   }
@@ -12384,35 +12607,39 @@ function updateParserSelfTest() {
  * 公告属于当前版本：改完就往这条里加条目，别再动已经发出去的内容（那是改写历史）。 */
 const CHANGELOG = [
   {
-    "version": "1.5.1",
-    "date": "2026-12-05",
-    "tag": "正式版",
-    "notice": "1.5.1 紧急修复，只干一件事：把「更新」修对。1.5 正式版里，安装版用户在更新页下到便携版后点「运行安装包」，不会弹安装向导、也不会替换程序，而是另起一个空白启动器（数据目录在下载目录里、账户全空），当前程序一个字节没变 —— 看着像更新完了，其实没有。现在下载完成区按「实际下到的是哪种包」给按钮：便携版只给「替换并重启」，安装版才给「运行安装包」；下载列表也按你当前是安装版还是便携版排序并标出「推荐」，不会再第一眼点错。其余功能与 1.5 正式版完全一致。",
+    "version": "2.0-snapshot1",
+    "date": "2026-12-07",
+    "tag": "快照版",
+    "notice": "2.0 快照1，带来两个大功能：种子手册与多实例并行。种子手册把存档种子单独拎出来做成一个页面——速查、加备注、一键开地图，搜索筛选全在前端，不碰磁盘；备注按「实例 | 存档目录名」隔离，全局存档和隔离实例里的同名存档不会串台。多实例并行让两个不同游戏实例同时跑起来：准备阶段排队、运行阶段并排，各自的日志、PID 和退出互不影响，主页那颗大按钮依然是一次一个主会话。另外把「联机」和「多实例会话」撞在一起的图标拆开了，也修好了 26.3 这类新版本实例「PCL 能启动、XLC 却报找不到 lwjgl.dll」的问题。",
     "groups": [
       {
-        "icon": "i-zap",
-        "title": "修复 · 更新不再「假更新」",
+        "icon": "i-map",
+        "title": "种子手册 · 存档种子一次看清",
         "items": [
-          "**下到便携版不再给「运行安装包」**：便携版没有安装向导，以前点了只会另起一个空白启动器（数据目录在下载目录里、账户全空），当前程序一个字节没变；现在只给「替换并重启」—— 关掉启动器、用它覆盖当前程序文件再自动打开，游戏目录、存档、设置与账户都不动",
-          "**下载列表按你的版本排序并标「推荐」**：安装版把 Setup 排第一、便携版把便携版排第一，匹配的那条带「推荐 · 匹配你当前的安装版 / 便携版」，不用再自己分辨该点哪个",
-          "**删掉「一键更新并重启」这条错路**：以前便携版用户下到安装包时会出现这个按钮，用安装包覆盖便携版会变成一个双击弹安装向导的假启动器；现在安装版只给「运行安装包」",
-          "**主进程兜底拦截**：便携版 exe 一律拒绝走「运行安装包」这条路，旧界面或第三方调用也休想再跑起第二个空白启动器"
+          "**独立页面，不挤存档页**：侧栏和主页存档卡片头都有入口；存档页还是原来的左右两栏预览布局，种子速查/备注/筛选各自待在自己的场景里",
+          "**所有存档的种子都能列出来**：直接消费现成的存档扫描结果，1.21.9+ 用新格式 `world_gen_settings.dat` 存的种子也照常显示；详情里给种子全文、出生点坐标与维度、游戏天数、难度/硬核、区块数、占用和存档路径",
+          "**搜索与筛选一个 IPC 都不打**：存档名、种子、备注、MC 版本都能搜，支持「全部 / 有备注 / 仅本实例」；纯前端过滤，输入时不反复扫盘",
+          "**备注按实例隔离，不串台**：备注写进 `XLC数据/seedbook.json`，key 是「实例 | 存档目录名」；全局存档和两个隔离实例里都叫「主世界」的三份存档，各记各的；原子写（临时文件 + 落盘 + 改名），文件坏了返回空表不崩"
         ]
       },
       {
-        "icon": "i-warn",
-        "title": "改进 · 更新提示说人话",
+        "icon": "i-layers",
+        "title": "多实例并行 · 准备排队、运行并排",
         "items": [
-          "**「运行安装包」的提示改成「已启动安装向导」**：以前不管跑的是什么都说「已启动安装程序」，跑起来是空白启动器时更让人以为更新成功了",
-          "**便携版完成区写明不需要安装向导**：下完直接告诉你该点哪个按钮、会不会动你的数据，不用猜"
+          "**两个实例能同时跑**：实例页每行多一个「并行」按钮，也能从主页「会话」或会话页「新建会话」开；两个实例的日志各看各的、PID 各自独立，关掉 A 不影响 B",
+          "**准备阶段串行，运行阶段并行**：版本链加载、Java 探测、文件补全、自动备份这些会抢同一批磁盘文件的活儿排队做；只有真正 spawn 出来的游戏进程允许并存——既不会互相踩文件，又不会互相等",
+          "**会话页看得到当下在跑什么**：实例名、MC 版本/加载器、玩家名、PID、状态徽章、运行时长和最近 20 行日志都在一张卡片上；关闭、打开实例目录、切主页都在卡片里",
+          "**主页大按钮语义不变**：它仍然只代表「主会话」，一次一个；并行会话走独立入口，启动和退出都不会改主页大按钮的状态"
         ]
       },
       {
         "icon": "i-check",
-        "title": "说明 · 这一版只动更新",
+        "title": "说明 · 边界与启动修复",
         "items": [
-          "**其余功能与 1.5 正式版完全一致**：下载、游戏启动、社区、皮肤、世界地图、崩溃诊断都没动，没有新增功能",
-          "**1.5 正式版用户会正常收到更新**：1.5 与 1.5.1 都是正式版形态，检测更新会正常提示；更新后仍是同一套 XLC数据，存档与账户不用重配"
+          "**联机与多实例会话不再撞图标**：联机/好友保持人群图标，多实例会话换成专属的叠放窗口图标；「一键开服」插件用自己的服务器机架图标，三个功能一眼分得清",
+          "**启动器窗口不会被并行会话藏掉**：只有主会话会按「启动器可见性」设置隐藏窗口，并行会话绝不让界面消失——你总能找到地方去关会话",
+          "**修好新版本实例起不来**：26.3 这类在启动参数里声明了 `natives/java`、`natives/lwjgl` 等子目录的版本，以前 XLC 只把 dll 铺在 natives 根目录，游戏会报找不到 `lwjgl.dll` 直接退出（同一个实例 PCL 能进、XLC 不能）；现在按版本 JSON 的声明把 dll 同步进对应子目录，并跳过这些目录防止旧 dll 倒灌。老版本没有这类声明，启动行为完全不变",
+          "**范围守住**：两个功能之外只动了图标拆分与上面这处启动修复；下载、社区、皮肤、世界地图、崩溃诊断全部沿用 1.5.1 的行为；没有新依赖，也没有动导航白名单"
         ]
       }
     ]
@@ -12856,7 +13083,8 @@ function configPublic() {
   c.dataDir = DATA_DIR;
   /* 游戏是否正在跑（只读）：启动器重启 / Ctrl+R 后界面据此把按钮恢复成「关闭游戏」。
      进程活着 = exitCode 为 null（Node 的 ChildProcess 约定），退过就不再是 null */
-  c.gameRunning = !!(GAME_PROC && GAME_PROC.pid && GAME_PROC.exitCode === null);
+  c.gameRunning = !!(GAME_PROC && GAME_PROC.pid && GAME_PROC.exitCode === null) || anyGameRunning();
+  c.sessions = sessionList();
   return c;
 }
 ipcMain.handle('config:get', () => configPublic());
