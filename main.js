@@ -169,7 +169,11 @@ try {
      备注写 DATA_DIR/seedbook.json 且按「实例|存档目录名」隔离不串台，一键开种子地图；
      多实例并行按「准备串行、运行并行」改造状态机 —— 版本链/Java/补全排队，
      只有 spawn 出来的游戏进程并存，各会话日志/PID/退出各自隔离，主页大按钮语义不变。
-     另修侧栏「联机」与「多实例会话」撞图标（会话改用专属叠放窗口图标）。
+     另修侧栏「联机」与「多实例会话」撞图标（会话改用专属叠放窗口图标），
+     并修 26.3 这类新版本实例 PCL 能起、XLC 报 lwjgl.dll 找不到的问题（按启动参数声明同步 natives 子目录）。
+   → **2.0-snapshot2（快照版 · 修更新覆盖失败）**：安装版下载便携版点「替换并重启」时，
+     旧脚本只等主进程就覆盖，杀软/索引器残留句柄占着 exe 会报「文件被映射、无法覆盖」；
+     新脚本等主进程与目标 exe 都退出、失败重试 8 次，且全 ASCII 不再冒乱码命令。
   排序规则见 verParts/compareVer：版本号拆成「目标版本 + 阶段」两段比。
    早期 0 系列的预发布（Beta1.0 / Pre1 / RC1）目标版本算 0，任何正式版都盖过它们 ——
    所以 1.0 会让 RC1/Pre/Beta 用户收到更新；而带目标版本号的预发布（1.1-snapshot1）
@@ -178,7 +182,7 @@ try {
    —— 所以 1.1-pre1 比 1.1-snapshot2 新，装快照版的用户能收到这次更新。
    ⚠️ 1.0 老客户端只认「正式版形态」（带 snapshot/beta/pre/rc 的一律当 0 系列），
    要覆盖所有用户只能发这种纯版本号形态。 */
-const APP_VERSION = '2.0-snapshot1';
+const APP_VERSION = '2.0-snapshot2';
 
 /* ---------------- 诊断：启动器崩溃捕获 ---------------- */
 /* 同 logLine：自测进程的诊断记录也写到临时目录，不碰用户数据目录里的 boot.json / 崩溃记录 */
@@ -905,6 +909,8 @@ const SBK_CORE = require('./src/seedbook-core');
 const SESS_CORE = require('./src/session-core');
 /* 新版 MC（26.x / 1.21.9+）natives 子目录判定（纯函数，qa/natives-unit.js） */
 const NATIVES_CORE = require('./src/natives-core');
+/* 更新自替换批处理生成（纯函数，qa/update-bat-unit.js） */
+const UPDATE_BAT_CORE = require('./src/update-bat-core');
 const RES_ZIP = require('./zipio');
 const RES_ST = { key: '', res: null, at: 0 };
 function resourcepacksDirFor(instance) {
@@ -12607,39 +12613,35 @@ function updateParserSelfTest() {
  * 公告属于当前版本：改完就往这条里加条目，别再动已经发出去的内容（那是改写历史）。 */
 const CHANGELOG = [
   {
-    "version": "2.0-snapshot1",
-    "date": "2026-12-07",
+    "version": "2.0-snapshot2",
+    "date": "2026-12-08",
     "tag": "快照版",
-    "notice": "2.0 快照1，带来两个大功能：种子手册与多实例并行。种子手册把存档种子单独拎出来做成一个页面——速查、加备注、一键开地图，搜索筛选全在前端，不碰磁盘；备注按「实例 | 存档目录名」隔离，全局存档和隔离实例里的同名存档不会串台。多实例并行让两个不同游戏实例同时跑起来：准备阶段排队、运行阶段并排，各自的日志、PID 和退出互不影响，主页那颗大按钮依然是一次一个主会话。另外把「联机」和「多实例会话」撞在一起的图标拆开了，也修好了 26.3 这类新版本实例「PCL 能启动、XLC 却报找不到 lwjgl.dll」的问题。",
+    "notice": "2.0 快照2，专修「更新时覆盖失败」：安装版用户下载便携版后点「替换并重启」，旧版更新脚本在 Windows 上报「文件被映射、无法覆盖」就停手，还会先冒两行乱码命令；现在先等启动器进程连同残留句柄一起退干净，再重试覆盖多次，脚本全 ASCII 不再乱码。其余功能与 2.0 快照1 一致（种子手册、多实例并行、26.3 natives 启动修复都保留）。",
     "groups": [
       {
-        "icon": "i-map",
-        "title": "种子手册 · 存档种子一次看清",
+        "icon": "i-refresh",
+        "title": "修复 · 更新不再「覆盖失败」",
         "items": [
-          "**独立页面，不挤存档页**：侧栏和主页存档卡片头都有入口；存档页还是原来的左右两栏预览布局，种子速查/备注/筛选各自待在自己的场景里",
-          "**所有存档的种子都能列出来**：直接消费现成的存档扫描结果，1.21.9+ 用新格式 `world_gen_settings.dat` 存的种子也照常显示；详情里给种子全文、出生点坐标与维度、游戏天数、难度/硬核、区块数、占用和存档路径",
-          "**搜索与筛选一个 IPC 都不打**：存档名、种子、备注、MC 版本都能搜，支持「全部 / 有备注 / 仅本实例」；纯前端过滤，输入时不反复扫盘",
-          "**备注按实例隔离，不串台**：备注写进 `XLC数据/seedbook.json`，key 是「实例 | 存档目录名」；全局存档和两个隔离实例里都叫「主世界」的三份存档，各记各的；原子写（临时文件 + 落盘 + 改名），文件坏了返回空表不崩"
+          "**等进程退干净再覆盖**：老脚本只盯启动器主进程号，主进程一退就立刻覆盖，可 Windows 上杀软、搜索索引或其它残留进程还占着那个 exe，copy 直接报「文件被映射、无法覆盖」；现在同时等主进程号消失与目标 exe 从任务列表里消失，确认没人占用才动手",
+          "**覆盖失败自动重试**：就算等完还有句柄没释放，也会隔一秒再试，最多重试 8 次；只有全部失败才提示手动复制，并把新包留在原地不要删",
+          "**脚本不再冒乱码命令**：老更新脚本是 UTF-8 却写了中文，Windows 命令行在切代码页之前按本地编码预读，把中文拆成乱码字节当成命令执行，弹出两行「不是内部或外部命令」；新脚本全英文，路径仍走环境变量不写进脚本，既不乱码也不怕特殊文件名"
         ]
       },
       {
-        "icon": "i-layers",
-        "title": "多实例并行 · 准备排队、运行并排",
+        "icon": "i-map",
+        "title": "保留 · 2.0 快照1 的两大功能",
         "items": [
-          "**两个实例能同时跑**：实例页每行多一个「并行」按钮，也能从主页「会话」或会话页「新建会话」开；两个实例的日志各看各的、PID 各自独立，关掉 A 不影响 B",
-          "**准备阶段串行，运行阶段并行**：版本链加载、Java 探测、文件补全、自动备份这些会抢同一批磁盘文件的活儿排队做；只有真正 spawn 出来的游戏进程允许并存——既不会互相踩文件，又不会互相等",
-          "**会话页看得到当下在跑什么**：实例名、MC 版本/加载器、玩家名、PID、状态徽章、运行时长和最近 20 行日志都在一张卡片上；关闭、打开实例目录、切主页都在卡片里",
-          "**主页大按钮语义不变**：它仍然只代表「主会话」，一次一个；并行会话走独立入口，启动和退出都不会改主页大按钮的状态"
+          "**种子手册**：独立页面列全存档种子（含 1.21.9+ 新格式），前端搜索/筛选不打 IPC，备注按「实例 | 存档目录名」隔离不串台，一键开种子地图",
+          "**多实例并行**：准备串行、运行并行 —— 版本链/Java/文件补全排队，只有真正 spawn 出来的游戏进程并存，各会话日志与 PID 各自隔离，主页大按钮语义不变",
+          "**图标拆分**：联机保持人群图标，多实例会话改用专属的叠放窗口图标，一键开服插件用自己的服务器图标"
         ]
       },
       {
         "icon": "i-check",
-        "title": "说明 · 边界与启动修复",
+        "title": "说明 · 稳住边界",
         "items": [
-          "**联机与多实例会话不再撞图标**：联机/好友保持人群图标，多实例会话换成专属的叠放窗口图标；「一键开服」插件用自己的服务器机架图标，三个功能一眼分得清",
-          "**启动器窗口不会被并行会话藏掉**：只有主会话会按「启动器可见性」设置隐藏窗口，并行会话绝不让界面消失——你总能找到地方去关会话",
-          "**修好新版本实例起不来**：26.3 这类在启动参数里声明了 `natives/java`、`natives/lwjgl` 等子目录的版本，以前 XLC 只把 dll 铺在 natives 根目录，游戏会报找不到 `lwjgl.dll` 直接退出（同一个实例 PCL 能进、XLC 不能）；现在按版本 JSON 的声明把 dll 同步进对应子目录，并跳过这些目录防止旧 dll 倒灌。老版本没有这类声明，启动行为完全不变",
-          "**范围守住**：两个功能之外只动了图标拆分与上面这处启动修复；下载、社区、皮肤、世界地图、崩溃诊断全部沿用 1.5.1 的行为；没有新依赖，也没有动导航白名单"
+          "**启动修复保留**：26.3 这类在启动参数里声明 natives 子目录的版本，按 JSON 声明把 dll 同步进对应子目录，PCL 能启动的实例 XLC 也能启动",
+          "**安装版用户建议**：安装版更新时优先下载 Setup 安装版走安装向导；若下载便携版点「替换并重启」，会用便携版 exe 覆盖当前程序文件，游戏目录、存档、设置与账户都不动"
         ]
       }
     ]
@@ -13002,37 +13004,16 @@ ipcMain.handle('update:self-replace', async (_e, p) => {
     logLine('[update] ⚠ 更新清单未提供 sha256，仅校验了 PE 头与体积（sha256=' + actual + '）');
   }
   const bat = path.join(os.tmpdir(), 'xlc-update-' + Date.now() + '.bat');
-  /* 脚本文本固定，路径全部通过环境变量传入：cmd 只展开一次 %XLC_UPD_SRC%，
-     不会再对展开结果里的 % 做二次展开，等于从根上断掉「文件名插值 → 目标错乱」 */
-  const lines = [
-    '@echo off',
-    'chcp 65001 >nul',
-    'title XLC 启动器更新',
-    ':wait',
-    'tasklist /fi "PID eq ' + process.pid + '" 2>nul | find "' + process.pid + '" >nul',
-    'if not errorlevel 1 (',
-    '  ping -n 2 127.0.0.1 >nul',
-    '  goto wait',
-    ')',
-    'copy /y "%XLC_UPD_SRC%" "%XLC_UPD_DST%" >nul',
-    'if errorlevel 1 (',
-    '  echo.',
-    '  echo 覆盖失败，请手动把新版本复制到：',
-    '  echo   "%XLC_UPD_DST%"',
-    '  pause',
-    '  exit /b 1',
-    ')',
-    'del "%XLC_UPD_SRC%" >nul 2>nul',
-    'start "" "%XLC_UPD_DST%"',
-    'del "%~f0"'
-  ];
+  /* 脚本文本全 ASCII + 路径走环境变量（见 src/update-bat-core.js 注释）：
+     根治 1.5.1 实测的「chcp 前中文被 GBK 预读成乱码命令」与「只等主 PID、句柄没释放就 copy」。 */
+  const script = UPDATE_BAT_CORE.buildUpdateBat({ pid: process.pid, exeName: path.basename(target) });
   try {
-    fs.writeFileSync(bat, lines.join('\r\n'), 'utf8');
+    fs.writeFileSync(bat, script, 'ascii');
     spawn('cmd.exe', ['/c', 'start', '', '/min', bat], {
       detached: true, stdio: 'ignore',
       env: Object.assign({}, process.env, { XLC_UPD_SRC: f, XLC_UPD_DST: target })
     }).unref();
-    logLine('[update] 已安排自动更新：退出后覆盖 ' + target);
+    logLine('[update] 已安排自动更新：退出后覆盖 ' + target + '（等待进程 + copy 重试，脚本全 ASCII）');
     return { ok: true, target, bat, sha256: actual };
   } catch (e) { return { ok: false, error: e.message }; }
 });
