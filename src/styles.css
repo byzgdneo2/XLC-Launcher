@@ -13,6 +13,16 @@
   --r-lg:18px; --r-md:13px; --r-sm:9px;
   --font:"Segoe UI Variable Display","Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
   --mono:"Cascadia Code","Consolas",monospace;
+  /* 深空控制台（主页 / 下载页专用）：只新增变量，不动 --acc / --acc2 的全局定义 */
+  --hud-cyan:#3ee9ff; --hud-violet:#a78bfa; --hud-green:#34d399; --hud-amber:#fbbf24; --hud-red:#fb7185;
+  --hud-txt:#e6eefc; --hud-muted:#8294b0; --hud-dim:#55647e;
+  /* 直接放在页面背景上的文字（page-head 等）：主 chrome 深浅主题下都是深色，故恒为浅字 */
+  --hud-page-txt:#e6eefc; --hud-page-muted:#93a6c2; --hud-page-cyan:#3ee9ff;
+  --hud-panel:rgba(16,26,44,.72); --hud-panel2:rgba(12,20,36,.86);
+  --hud-line:rgba(120,160,210,.16); --hud-cyan-dim:rgba(62,233,255,.14);
+  --hud-grid:rgba(120,160,210,.16);
+  --hud-glow:0 0 18px rgba(62,233,255,.45);
+  --hud-mask:radial-gradient(ellipse 80% 70% at 60% 40%,#000 40%,transparent 100%);
 }
 html,body{ height:100%; overflow:hidden; }
 body{
@@ -2104,3 +2114,266 @@ body.light-bg .skin-play-stage canvas{ background:rgba(0,0,0,.06); }
   padding:9px 11px; height:150px; overflow:auto; white-space:pre-wrap; word-break:break-all;
 }
 .session-acts{ display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+
+/* ============================================================
+   深空控制台皮肤 —— 只作用于主页 / 下载页（全部选择器带页面前缀）
+   实现要点：
+   · 所有色值走 --hud-* 变量，浅色主题在 body.light-bg 下统一覆盖，不写散落的硬覆盖；
+   · 背景网格用 ::before 伪元素 + pointer-events:none，不挡任何点击；
+   · 状态 class（.play-fab.running / :disabled / .tab.active / .src-switch button.active /
+     .pinned / .mod-off / .tab-off）全部保留并继续有视觉区分；
+   · 动画只动 transform / opacity，循环 < 4s，且只在 no-preference 下启用。
+   ============================================================ */
+
+/* ---- 浅色主题：覆盖深空变量（深色底浅字 → 浅色底深字） ---- */
+body.light-bg{
+  --hud-txt:#16233a; --hud-muted:#4b5b74; --hud-dim:#71809a;
+  --hud-panel:rgba(255,255,255,.86); --hud-panel2:rgba(244,248,252,.94);
+  --hud-line:rgba(30,64,110,.16); --hud-cyan-dim:rgba(8,145,178,.13);
+  --hud-grid:rgba(30,64,110,.10);
+  --hud-cyan:#0e7490; --hud-violet:#7c3aed; --hud-green:#047857;
+  --hud-amber:#b45309; --hud-red:#dc2626;
+  --hud-glow:0 0 12px rgba(14,116,144,.28);
+  --hud-mask:radial-gradient(ellipse 80% 70% at 60% 40%,#000 40%,transparent 100%);
+  /* 页面头部文字不跟随 --hud-txt：浅色主题下主 chrome 仍是深色，必须保持浅字 */
+  --hud-page-txt:#e6eefc; --hud-page-muted:#93a6c2; --hud-page-cyan:#3ee9ff;
+}
+
+/* ---- 页面背景网格（只在主页 / 下载页铺） ---- */
+#page-home::before, #page-download::before{
+  content:''; position:fixed; inset:76px 0 0 76px; pointer-events:none; z-index:0;
+  background-image:
+    linear-gradient(var(--hud-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--hud-grid) 1px, transparent 1px);
+  background-size:44px 44px; opacity:.5;
+  -webkit-mask-image:var(--hud-mask); mask-image:var(--hud-mask);
+}
+/* 注：不给子元素加 position/z-index —— 网格是 fixed + z-index:0，
+   正常文档流内容本就在其上；额外抬层级会改变 vsel 面板的命中顺序（e2e-vsel 实测踩坑）。 */
+
+/* ---- 玻璃卡片：半透明深蓝 + 毛玻璃 + 顶部青色高光线 + hover 光刃 ---- */
+#page-home .card, #page-download .card{
+  background:var(--hud-panel); border:1px solid var(--hud-line);
+  backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+  position:relative; overflow:hidden; transition:transform .18s ease, border-color .18s ease;
+}
+#page-home .card::before, #page-download .card::before{
+  content:''; position:absolute; top:0; left:22px; right:22px; height:1px; pointer-events:none;
+  background:linear-gradient(90deg, transparent, var(--hud-cyan), transparent);
+  opacity:.55;
+}
+body.has-bg #page-home .card, body.has-bg #page-download .card{ backdrop-filter:none; -webkit-backdrop-filter:none; }
+#page-home .card:hover, #page-download .card:hover{ transform:translateY(-1px); border-color:var(--hud-cyan-dim); }
+#page-home .card:hover::after, #page-download .card:hover::after{
+  content:''; position:absolute; left:0; top:8px; bottom:8px; width:2px; pointer-events:none;
+  background:var(--hud-cyan); box-shadow:0 0 12px var(--hud-cyan);
+}
+
+/* ---- 标题 / 说明文字的深空色 ---- */
+#page-home .card-head h3, #page-download .card-head h3{ color:var(--hud-txt); letter-spacing:.3px; }
+#page-home .card-head h3 .ic, #page-download .card-head h3 .ic{ color:var(--hud-cyan); }
+#page-download .page-head h2{ color:var(--hud-page-txt); letter-spacing:.4px; }
+#page-download .page-head h2::before{ content:'// '; color:var(--hud-cyan); font-family:var(--mono); font-weight:400; }
+#page-download .page-head p{ color:var(--hud-page-muted); line-height:1.6; }
+#page-download .page-head p b{ color:var(--hud-page-cyan); font-weight:600; }
+#page-home .hero-credit, #page-download .page-head p{ opacity:1; }
+
+/* ---- Hero：青色描边 + 扫描线 + 名字发光 ---- */
+#page-home .hero{
+  position:relative; overflow:hidden; border-radius:var(--r-lg);
+  background:linear-gradient(110deg, var(--hud-panel2), var(--hud-panel));
+  border:1px solid var(--hud-line);
+  backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+  box-shadow:inset 0 1px 0 rgba(62,233,255,.08), 0 16px 40px rgba(0,0,0,.18);
+}
+body.has-bg #page-home .hero{ backdrop-filter:none; -webkit-backdrop-filter:none; }
+#page-home .hero::after{
+  content:''; position:absolute; top:-60%; right:-8%; width:420px; height:420px; border-radius:50%;
+  background:radial-gradient(circle, rgba(62,233,255,.13), transparent 62%); pointer-events:none;
+}
+/* 四角装饰：左上 / 右下各一条 L 形青角标（纯 CSS，不加 DOM） */
+#page-home .hero-id-tx::before{
+  content:''; position:absolute; top:12px; left:14px; width:22px; height:22px; pointer-events:none;
+  border-top:1px solid var(--hud-cyan); border-left:1px solid var(--hud-cyan);
+  border-top-left-radius:6px; opacity:.5;
+}
+body.light-bg #page-home .hero{ background:linear-gradient(110deg, rgba(255,255,255,.94), rgba(240,248,252,.9)); border-color:var(--hud-line); }
+#page-home .hero h1{ color:var(--hud-txt); }
+#page-home .hero h1 span{ color:var(--hud-cyan); text-shadow:var(--hud-glow); background:none; -webkit-text-fill-color:currentColor; }
+#page-home .hero-sub{ color:var(--hud-muted); }
+#page-home .hero-sub b{ color:var(--hud-cyan); font-family:var(--mono); }
+#page-home .hero-credit{ color:var(--hud-dim); }
+#page-home .hero-credit a{ color:var(--hud-violet); }
+#page-home .hero-head-wrap{
+  border:1px solid rgba(62,233,255,.38);
+  background:linear-gradient(135deg, rgba(19,32,56,.9), rgba(10,19,34,.9));
+  box-shadow:inset 0 0 24px rgba(62,233,255,.10), 0 0 22px rgba(62,233,255,.12);
+  overflow:hidden;
+}
+body.light-bg #page-home .hero-head-wrap{ background:linear-gradient(135deg, #eef6fa, #e2eef4); }
+#page-home .hero-head-wrap::after{
+  /* 把原来的绿色柔光换成青色扫描线（2px 横线上下往复） */
+  content:''; position:absolute; left:6px; right:6px; height:2px; top:16%;
+  background:var(--hud-cyan); opacity:.55; box-shadow:0 0 10px var(--hud-cyan);
+  filter:none; border-radius:0; z-index:2; pointer-events:none;
+}
+#page-home .hero-head{ background:#0e1218; }
+
+/* ---- 启动按钮：多层同心环 + 外圈脉冲（伪元素，不改 DOM） ---- */
+#page-home .play-fab{
+  width:92px; height:92px;
+  background:radial-gradient(circle at 35% 30%, #5ff0ff, #0aa9d6 60%, #076b9c);
+  color:#04121b;
+  box-shadow:0 0 0 6px rgba(62,233,255,.06), 0 0 34px rgba(62,233,255,.45), inset 0 -6px 14px rgba(0,0,0,.28);
+}
+#page-home .play-fab .ic{ color:#04121b; width:34px; height:34px; }
+#page-home .play-fab::before{
+  content:''; position:absolute; inset:-10px; border:1px solid rgba(62,233,255,.30); border-radius:50%; pointer-events:none;
+}
+#page-home .play-fab::after{
+  content:''; position:absolute; inset:-14px; border:1px solid rgba(62,233,255,.22); border-radius:50%; pointer-events:none;
+  opacity:0;
+}
+/* 运行中：红色系（沿用现有 .running 语义，只换配色） */
+#page-home .play-fab.running{
+  background:radial-gradient(circle at 35% 30%, #ff9baa, #e11d48 62%, #9f1239);
+  box-shadow:0 0 0 6px rgba(251,113,133,.08), 0 0 34px rgba(251,113,133,.5), inset 0 -6px 14px rgba(0,0,0,.3);
+}
+#page-home .play-fab.running::before{ border-color:rgba(251,113,133,.4); }
+#page-home .play-fab.running::after{ border-color:rgba(251,113,133,.3); }
+/* 启动中：灰态，且关掉所有环与脉冲 */
+#page-home .play-fab:disabled{
+  filter:grayscale(1) brightness(.75); opacity:.6; cursor:wait;
+  box-shadow:none; background:#64748b;
+}
+#page-home .play-fab:disabled::before, #page-home .play-fab:disabled::after{ display:none; }
+body.light-bg #page-home .play-fab{ box-shadow:0 0 0 5px rgba(14,116,144,.08), 0 6px 22px rgba(14,116,144,.32), inset 0 -6px 14px rgba(0,0,0,.22); }
+
+/* ---- 选择行：标签小型大写 + 控件青色聚焦 ---- */
+#page-home .select-row .field > span{
+  font-family:var(--mono); font-size:10.5px; letter-spacing:1px; color:var(--hud-dim);
+}
+#page-home .select-row select, #page-home .select-row input[type=text],
+#page-download .dl-res-head select, #page-download .dl-res-head input[type=text]{
+  background:var(--hud-panel2); color:var(--hud-txt); border:1px solid var(--hud-line);
+}
+#page-home .select-row select:focus, #page-home .select-row input[type=text]:focus,
+#page-download .dl-res-head select:focus, #page-download .dl-res-head input[type=text]:focus{
+  border-color:var(--hud-cyan); box-shadow:0 0 0 3px var(--hud-cyan-dim);
+}
+#page-home .vsel-btn, #page-home .vsel-panel{
+  background:var(--hud-panel2); color:var(--hud-txt); border:1px solid var(--hud-line);
+}
+
+/* ---- 终端：等宽、行距 1.8、青绿字色（错误/警告 class 语义保留） ---- */
+#page-home .terminal{
+  font-family:var(--mono); font-size:11.5px; line-height:1.8;
+  color:var(--hud-green);
+  background:rgba(8,14,22,.72); border:1px solid var(--hud-line);
+}
+body.light-bg #page-home .terminal{ background:rgba(244,249,251,.94); color:#256b4a; }
+#page-home .terminal .t-dim{ color:var(--hud-dim); }
+#page-home .terminal .t-warn{ color:var(--hud-amber); }
+#page-home .terminal .t-err{ color:var(--hud-red); }
+
+/* ---- 存档 / 最近游玩列表：动态节点也覆盖 ---- */
+#page-home .mini-item{ border-radius:9px; border-bottom-color:var(--hud-line); }
+#page-home .mini-item:hover{ background:rgba(62,233,255,.05); }
+body.light-bg #page-home .mini-item:hover{ background:rgba(14,116,144,.06); }
+#page-home .mini-item .dot-ic{
+  background:rgba(62,233,255,.10); color:var(--hud-cyan); border:1px solid rgba(62,233,255,.18);
+}
+#page-home .mini-item .mi-main b{ color:var(--hud-txt); }
+#page-home .mini-item .mi-main span{ color:var(--hud-muted); }
+#page-home .empty-sm{ color:var(--hud-dim); }
+#page-home .ghost-btn, #page-download .ghost-btn{
+  border-color:var(--hud-line); color:var(--hud-muted);
+}
+#page-home .ghost-btn:hover, #page-download .ghost-btn:hover{
+  color:var(--hud-cyan); border-color:rgba(62,233,255,.4); background:var(--hud-cyan-dim);
+}
+
+/* ---- 下载页：tab 指示条 / 搜索框 / 源切换 / 版本行 ---- */
+#page-download .tabs{ background:var(--hud-panel2); border:1px solid var(--hud-line); }
+#page-download .tab{ color:var(--hud-muted); }
+#page-download .tab:hover{ color:var(--hud-txt); }
+#page-download .tab.active{
+  color:var(--hud-cyan); background:var(--hud-cyan-dim);
+  /* 不碰 display / float / 结构：moveTabInd() 靠 DOM 位置算指示条 */
+  box-shadow:inset 0 0 0 1px rgba(62,233,255,.28);
+}
+/* 指示条复用 renderer 动态创建的 .tab-ind（moveTabInd 按 offsetLeft 定位），
+   只在这里换成青色发光小横条；绝不再加第二条伪元素指示条，否则两条重叠。 */
+#page-download .tabs .tab-ind{
+  background:var(--hud-cyan); border-radius:2px; height:2px;
+  box-shadow:0 0 10px var(--hud-cyan), 0 0 4px var(--hud-cyan);
+}
+#page-download .tab-off{ opacity:.35; cursor:not-allowed; }
+#page-download .tab-off:hover{ color:var(--hud-muted); background:transparent; }
+#page-download .searchbox{
+  background:var(--hud-panel2); border:1px solid var(--hud-line); border-radius:10px;
+}
+#page-download .searchbox:focus-within{ border-color:var(--hud-cyan); box-shadow:0 0 0 3px var(--hud-cyan-dim); }
+#page-download .searchbox .ic{ color:var(--hud-muted); }
+#page-download .searchbox input{ color:var(--hud-txt); }
+#page-download .searchbox input::placeholder{ color:var(--hud-dim); }
+#page-download .src-switch{ border:1px solid var(--hud-line); background:var(--hud-panel2); border-radius:9px; overflow:hidden; }
+#page-download .src-switch button{ color:var(--hud-muted); }
+#page-download .src-switch button:hover{ color:var(--hud-txt); }
+#page-download .src-switch button.active{
+  color:var(--hud-cyan); background:var(--hud-cyan-dim);
+  box-shadow:inset 0 -2px 0 var(--hud-cyan);
+}
+#page-download .btn.ghost{ color:var(--hud-muted); border-color:var(--hud-line); }
+#page-download .btn.ghost:hover{ color:var(--hud-cyan); border-color:rgba(62,233,255,.4); background:var(--hud-cyan-dim); }
+
+/* 版本行（含 renderer 动态塞进来的节点）：玻璃底 + hover 青色光刃 */
+#page-download .ver-row{
+  background:var(--hud-panel); border:1px solid var(--hud-line);
+  backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+  position:relative; overflow:hidden; transition:transform .18s ease, border-color .18s ease;
+}
+body.has-bg #page-download .ver-row{ backdrop-filter:none; -webkit-backdrop-filter:none; }
+#page-download .ver-row::before{
+  content:''; position:absolute; left:0; top:0; bottom:0; width:2px; pointer-events:none;
+  background:transparent; transition:background .18s ease;
+}
+#page-download .ver-row:hover{
+  border-color:rgba(62,233,255,.35); transform:translateX(2px);
+  background:var(--hud-panel2);
+}
+#page-download .ver-row:hover::before{ background:var(--hud-cyan); box-shadow:0 0 12px var(--hud-cyan); }
+#page-download .ver-row .v-name{ color:var(--hud-txt); }
+#page-download .ver-row .v-date{ color:var(--hud-dim); }
+#page-download .ver-row .ok-tag{ color:var(--hud-green); }
+/* 置顶 / 禁用状态：保留语义并加深空配色 */
+#page-download .ver-row.pinned{ border-color:rgba(62,233,255,.38); background:var(--hud-panel2); }
+#page-download .ver-row.pinned::before{ background:rgba(62,233,255,.5); }
+#page-download .ver-row.mod-off .v-name{ opacity:.55; text-decoration:line-through; }
+#page-download .ver-row.tab-off{ opacity:.35; cursor:not-allowed; }
+#page-download .ver-pin{ border-color:rgba(62,233,255,.26); background:linear-gradient(180deg, var(--hud-cyan-dim), transparent); }
+#page-download .ver-pin-head{ color:var(--hud-cyan); }
+#page-download .ver-pin-head::before{ background:var(--hud-cyan); box-shadow:0 0 8px var(--hud-cyan); }
+/* 加载器角标：紫色（loader）/ 快照琥珀 / 正式绿，全部保留 pill 语义 */
+#page-download .pill.release{ background:rgba(52,211,153,.10); color:var(--hud-green); border-color:rgba(52,211,153,.35); }
+#page-download .pill.snapshot{ background:rgba(251,191,36,.10); color:var(--hud-amber); border-color:rgba(251,191,36,.35); }
+#page-download .pill.old_beta, #page-download .pill.old_alpha{ background:rgba(251,191,36,.10); color:var(--hud-amber); }
+#page-download .pill.loader{ background:rgba(167,139,250,.12); color:var(--hud-violet); border-color:rgba(167,139,250,.32); }
+#page-download .pill.warn{ background:rgba(251,191,36,.10); color:var(--hud-amber); }
+#page-download .ver-row .v-name .badge{ background:rgba(62,233,255,.12); color:var(--hud-cyan); }
+#page-download .ver-row .v-name .badge.pin-preview{ background:rgba(167,139,250,.16); color:var(--hud-violet); }
+#page-download .res-note{
+  border-left:2px solid var(--hud-cyan); background:var(--hud-cyan-dim);
+  color:var(--hud-muted); border-radius:0 8px 8px 0;
+}
+#page-download .res-note b{ color:var(--hud-cyan); }
+#page-download .pager button{ background:var(--hud-panel2); color:var(--hud-muted); border:1px solid var(--hud-line); }
+#page-download .pager button:hover{ color:var(--hud-cyan); border-color:rgba(62,233,255,.4); }
+
+/* ---- 动效：只动 transform / opacity，循环 < 4s，照顾低性能机器 ---- */
+@media (prefers-reduced-motion: no-preference){
+  @keyframes hudScan{ 0%{top:12%} 50%{top:86%} 100%{top:12%} }
+  @keyframes hudPulse{ 0%{transform:scale(.92); opacity:.75} 100%{transform:scale(1.18); opacity:0} }
+  #page-home .hero-head-wrap::after{ animation:hudScan 3.4s linear infinite; }
+  #page-home .play-fab::after{ animation:hudPulse 2.6s ease-out infinite; }
+}
