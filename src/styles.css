@@ -2377,3 +2377,151 @@ body.has-bg #page-download .ver-row{ backdrop-filter:none; -webkit-backdrop-filt
   #page-home .hero-head-wrap::after{ animation:hudScan 3.4s linear infinite; }
   #page-home .play-fab::after{ animation:hudPulse 2.6s ease-out infinite; }
 }
+
+/* ============================================================
+   深空控制台皮肤 —— 工具箱页 / 插件页（2.0-snapshot4）
+   · 全部选择器带 #page-tools / #page-plugins 前缀，不动全局规则；
+   · 复用主页深空区块定义的 --hud-* 变量，浅色主题自动继承 body.light-bg 的覆盖；
+   · 状态 class（.plg-card.off / .plg-sw.on / .btn.primary / .btn.danger）保留并换深空色；
+   · favicon 字母色块（TOOL_IC_COLORS）是站点标识，保留原色只加青描边托底；
+   · 动效只动 transform / opacity，<4s，包在 prefers-reduced-motion 里。
+   ============================================================ */
+
+/* ---- 背景网格（与主页同款，只铺这两页） ---- */
+#page-tools::before, #page-plugins::before{
+  content:''; position:fixed; inset:76px 0 0 76px; pointer-events:none; z-index:0;
+  background-image:
+    linear-gradient(var(--hud-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--hud-grid) 1px, transparent 1px);
+  background-size:44px 44px; opacity:.5;
+  -webkit-mask-image:var(--hud-mask); mask-image:var(--hud-mask);
+}
+/* 不给子元素加 position/z-index：网格 fixed z-index:0 本就在文档流内容之下（主页踩过坑） */
+
+/* ---- 两页标题区 ---- */
+#page-tools .page-head h2, #page-plugins .page-head h2{
+  color:var(--hud-page-txt); letter-spacing:.4px;
+}
+#page-tools .page-head h2::before, #page-plugins .page-head h2::before{
+  content:'// '; color:var(--hud-cyan); font-family:var(--mono); font-weight:400;
+}
+#page-tools .page-head p, #page-plugins .page-head p{
+  color:var(--hud-page-muted); line-height:1.6;
+}
+#page-tools .page-head p b, #page-plugins .page-head p b{
+  color:var(--hud-page-cyan); font-weight:600;
+}
+/* 页头按钮（插件页「刷新」）挂在深色 chrome 上，用 page 变量保持浅字 */
+#page-plugins .page-head .btn.ghost{
+  color:var(--hud-page-muted); border-color:rgba(120,160,210,.3);
+}
+#page-plugins .page-head .btn.ghost:hover{
+  color:var(--hud-page-cyan); border-color:var(--hud-page-cyan); background:var(--hud-cyan-dim);
+}
+
+/* ---- 工具箱：分组标题 + 玻璃卡片 ---- */
+#page-tools .tools-group{
+  color:var(--hud-cyan); letter-spacing:.5px;
+  padding-left:10px; border-left:2px solid var(--hud-cyan);
+}
+#page-tools .tool-card{
+  background:var(--hud-panel); border:1px solid var(--hud-line);
+  backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+  position:relative; overflow:hidden;
+  transition:transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+body.has-bg #page-tools .tool-card{ backdrop-filter:none; -webkit-backdrop-filter:none; }
+#page-tools .tool-card::before{
+  content:''; position:absolute; top:0; left:14px; right:14px; height:1px; pointer-events:none;
+  background:linear-gradient(90deg, transparent, var(--hud-cyan), transparent); opacity:.5;
+}
+#page-tools .tool-card:hover{
+  border-color:rgba(62,233,255,.4); transform:translateY(-3px);
+  box-shadow:0 8px 22px rgba(0,0,0,.22), 0 0 14px rgba(62,233,255,.10);
+}
+#page-tools .tool-card:hover::after{
+  content:''; position:absolute; left:0; bottom:8px; width:2px; height:22px; pointer-events:none;
+  background:var(--hud-cyan); box-shadow:0 0 10px var(--hud-cyan);
+}
+#page-tools .tool-card b{ color:var(--hud-txt); }
+#page-tools .tool-card > span:last-child{ color:var(--hud-muted); }
+/* favicon 字母块：保留站点原色，加深色托底 + 青描边，浅色下也看得清 */
+#page-tools .tool-ic{ box-shadow:inset 0 0 0 1px rgba(62,233,255,.22), 0 3px 10px rgba(0,0,0,.2); }
+
+/* ---- 插件页：玻璃卡片 + 状态 ---- */
+#page-plugins .plg-tip{
+  background:var(--hud-cyan-dim); border-color:var(--hud-line);
+  border-left:2px solid var(--hud-cyan); border-radius:0 var(--r-md) var(--r-md) 0;
+  /* 提示条挂在深色主背景上，浅色主题下也要浅字（用 page 变量，不用卡片的 --hud-muted） */
+  color:var(--hud-page-muted);
+}
+#page-plugins .plg-tip b{ color:var(--hud-page-cyan); }
+#page-plugins .plg-tip .ic{ color:var(--hud-cyan); }
+#page-plugins .plg-card{
+  background:var(--hud-panel); border:1px solid var(--hud-line);
+  backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+  position:relative; overflow:hidden;
+  transition:transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+body.has-bg #page-plugins .plg-card{ backdrop-filter:none; -webkit-backdrop-filter:none; }
+#page-plugins .plg-card::before{
+  content:''; position:absolute; top:0; left:18px; right:18px; height:1px; pointer-events:none;
+  background:linear-gradient(90deg, transparent, var(--hud-cyan), transparent); opacity:.5;
+}
+#page-plugins .plg-card:hover{
+  border-color:rgba(62,233,255,.38); transform:translateY(-2px);
+  box-shadow:0 8px 24px rgba(0,0,0,.2), 0 0 12px rgba(62,233,255,.08);
+}
+#page-plugins .plg-card.off{ opacity:.5; }
+#page-plugins .plg-card.off::before{ opacity:.15; }
+#page-plugins .plg-ic{ box-shadow:inset 0 0 0 1px rgba(62,233,255,.2), 0 3px 10px rgba(0,0,0,.18); }
+#page-plugins .plg-main > b{ color:var(--hud-txt); }
+#page-plugins .plg-main > span{ color:var(--hud-muted); }
+/* 角标：内置灰、社区青、版本紫 */
+#page-plugins .plg-tag{
+  background:rgba(120,160,210,.14); color:var(--hud-muted);
+  border:1px solid var(--hud-line);
+}
+#page-plugins .plg-tag.comm{
+  background:var(--hud-cyan-dim); color:var(--hud-cyan); border-color:rgba(62,233,255,.3);
+}
+#page-plugins .plg-foot{ border-top-color:var(--hud-line); }
+#page-plugins .plg-note{ color:var(--hud-dim); }
+/* 开关：青色霓虹（保留 .on / 非 on 的视觉区分） */
+#page-plugins .plg-sw{ background:rgba(120,160,210,.28); box-shadow:inset 0 0 0 1px var(--hud-line); }
+#page-plugins .plg-sw::after{ background:#cfe6f2; }
+#page-plugins .plg-sw.on{
+  background:var(--hud-cyan); box-shadow:0 0 12px rgba(62,233,255,.5);
+}
+#page-plugins .plg-sw.on::after{ background:#04121b; }
+/* 按钮：primary 青、ghost 描边、danger 保留红但换深空红 */
+#page-plugins .plg-acts .btn.primary{
+  background:var(--hud-cyan); color:#04121b; border-color:var(--hud-cyan);
+  box-shadow:0 2px 10px rgba(62,233,255,.3);
+}
+#page-plugins .plg-acts .btn.primary:hover{ filter:brightness(1.1); }
+#page-plugins .plg-acts .btn.ghost,
+#page-plugins .plg-foot .ghost-btn{
+  color:var(--hud-muted); border-color:var(--hud-line);
+}
+#page-plugins .plg-acts .btn.ghost:hover,
+#page-plugins .plg-foot .ghost-btn:hover{
+  color:var(--hud-cyan); border-color:rgba(62,233,255,.4); background:var(--hud-cyan-dim);
+}
+#page-plugins .btn.danger.plg-del{
+  color:var(--hud-red); border-color:rgba(251,113,133,.35);
+}
+#page-plugins .btn.danger.plg-del:hover{
+  background:rgba(251,113,133,.12); box-shadow:0 0 10px rgba(251,113,133,.18);
+}
+
+/* ---- 插件面板头部（种子地图 / 设置等页内面板）---- */
+#page-plugins .plg-head-tx h2{ color:var(--hud-page-txt); letter-spacing:.3px; }
+#page-plugins .plg-head-tx p{ color:var(--hud-page-muted); }
+#page-plugins .plg-badge{ box-shadow:inset 0 0 0 1px var(--hud-line), 0 3px 12px rgba(0,0,0,.2); }
+
+/* ---- 动效：只动 transform / opacity，<4s ---- */
+@media (prefers-reduced-motion: no-preference){
+  #page-tools .tool-card{ will-change:transform; }
+  #page-plugins .plg-card{ will-change:transform; }
+}
