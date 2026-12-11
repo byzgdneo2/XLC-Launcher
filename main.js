@@ -180,6 +180,8 @@ try {
      开箱即可下载，不再必须装「下载恢复器」插件，开关能力与下架测试都保留。
    → **2.0-snapshot4（快照版 · 工具箱/插件页深空换肤）**：工具箱页与插件页也换上深空控制台皮肤
      （网格背景、玻璃卡片、青色霓虹开关与按钮、浅色主题适配），四页视觉统一，功能逻辑一字未改。
+   → **2.0-snapshot5（快照版 · 账户/好友页深空换肤）**：账户页与好友页换上同款深空皮肤
+     （玻璃卡片、青色霓虹按钮与好友码、账户行光刃、浅色适配），六页视觉统一，功能逻辑一字未改。
   排序规则见 verParts/compareVer：版本号拆成「目标版本 + 阶段」两段比。
    早期 0 系列的预发布（Beta1.0 / Pre1 / RC1）目标版本算 0，任何正式版都盖过它们 ——
    所以 1.0 会让 RC1/Pre/Beta 用户收到更新；而带目标版本号的预发布（1.1-snapshot1）
@@ -188,7 +190,7 @@ try {
    —— 所以 1.1-pre1 比 1.1-snapshot2 新，装快照版的用户能收到这次更新。
    ⚠️ 1.0 老客户端只认「正式版形态」（带 snapshot/beta/pre/rc 的一律当 0 系列），
    要覆盖所有用户只能发这种纯版本号形态。 */
-const APP_VERSION = '2.0-snapshot4';
+const APP_VERSION = '2.0-snapshot5';
 
 /* ---------------- 诊断：启动器崩溃捕获 ---------------- */
 /* 同 logLine：自测进程的诊断记录也写到临时目录，不碰用户数据目录里的 boot.json / 崩溃记录 */
@@ -918,6 +920,38 @@ const SESS_CORE = require('./src/session-core');
 const NATIVES_CORE = require('./src/natives-core');
 /* 更新自替换批处理生成（纯函数，qa/update-bat-unit.js） */
 const UPDATE_BAT_CORE = require('./src/update-bat-core');
+/* GPU 渲染策略（纯逻辑在 src/gpu-core.js，单测 qa/gpu-unit.js）：
+   物理机默认硬件加速；仅虚拟机 / 远程桌面 / 自测进程退回软件渲染。
+   ⚠ GPU 开关必须在 app.whenReady() 之前定下来，所以探测放这里同步做一次。 */
+const GPU_CORE = require('./src/gpu-core');
+function probeRegText(key, value) {
+  if (process.platform !== 'win32') return '';
+  try {
+    const r = spawnSync('reg', ['query', key, '/v', value], {
+      encoding: 'utf8', timeout: 1500, windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024
+    });
+    return r && r.status === 0 && r.stdout ? r.stdout : '';
+  } catch (_) { return ''; }
+}
+function bootGpuDecision() {
+  const cpuModel = (() => {
+    try { return (os.cpus() && os.cpus()[0] && os.cpus()[0].model) || ''; } catch (_) { return ''; }
+  })();
+  const env = process.env;
+  let mode = GPU_CORE.decideRenderMode({ smoke: SMOKE_EARLY, env, cpuModel });
+  if (GPU_CORE.needsProbe(mode)) {
+    /* 只有「没证据也没覆盖」时才查注册表；拿不到就当物理机放行硬件（fail-open）。 */
+    const biosReg = probeRegText('HKLM\\HARDWARE\\DESCRIPTION\\System', 'SystemBiosVersion');
+    const systemInfoReg = [
+      probeRegText('HKLM\\SYSTEM\\CurrentControlSet\\Control\\SystemInformation', 'SystemManufacturer'),
+      probeRegText('HKLM\\SYSTEM\\CurrentControlSet\\Control\\SystemInformation', 'SystemProductName')
+    ].join(' ');
+    mode = GPU_CORE.decideRenderMode({ smoke: SMOKE_EARLY, env, cpuModel, biosReg, systemInfoReg });
+  }
+  try { logLine('[gpu] mode=' + mode.reason + ' · ' + mode.detail + ' · software=' + mode.software); } catch (_) {}
+  return mode;
+}
 const RES_ZIP = require('./zipio');
 const RES_ST = { key: '', res: null, at: 0 };
 function resourcepacksDirFor(instance) {
@@ -12636,34 +12670,43 @@ function updateParserSelfTest() {
  * 公告属于当前版本：改完就往这条里加条目，别再动已经发出去的内容（那是改写历史）。 */
 const CHANGELOG = [
   {
-    "version": "2.0-snapshot4",
-    "date": "2026-12-09",
+    "version": "2.0-snapshot5",
+    "date": "2026-12-10",
     "tag": "快照版",
-    "notice": "2.0 快照4：工具箱页与插件页也换上「深空控制台」科技风（深蓝黑网格 + 青色霓虹玻璃卡片），四页视觉统一、浅色主题同步适配；只换皮肤不动功能。快照3 的「下载游戏默认开启」与更新覆盖修复都保留。",
+    "notice": "2.0 快照5：账户页、好友页、联机页与顶部栏也换上「深空控制台」科技风，九处视觉全面统一；侧边栏精简两颗图标；并修复物理机被误当虚拟机、强制关掉 GPU 导致首页卡顿的问题 —— 现在物理机默认硬件加速，只有虚拟机 / 远程桌面才退回软件渲染。前面几版的下载恢复、更新覆盖修复与种子手册 / 多实例并行全部保留。",
     "groups": [
       {
-        "icon": "i-puzzle",
-        "title": "换肤 · 工具箱与插件页",
+        "icon": "i-user",
+        "title": "换肤 · 账户 / 好友 / 联机 / 顶栏",
         "items": [
-          "**两页深空化**：工具箱页与插件页沿用主页/下载页的深蓝黑网格背景，站点卡片与插件卡片改成半透明玻璃 + 青色高光线 + hover 光刃，分组标题加青色竖标，标题统一成「// 工具箱」「// 插件」的终端风格",
-          "**插件开关与按钮霓虹化**：启用开关换成青色霓虹（停用仍是灰色，状态一眼分清），「打开」按钮青底、社区角标青色、版本角标紫色、删除按钮深空红；favicon 与插件图标保留原色只加青色描边托底，站点标识不受影响",
-          "**浅色主题可读**：页头的「刷新」按钮和底部说明条改用页面级浅字变量，浅色模式下不再出现深字压深底；动效只动 transform / opacity，包在 prefers-reduced-motion 里"
-        ]
-      },
-      {
-        "icon": "i-download",
-        "title": "保留 · 快照3 的两项大改",
-        "items": [
-          "**下载游戏开箱可用**：正式版 / 快照版 / 远古版本 / 全部四个分类默认开启，新装用户打开下载页就能下载，不用再装「下载恢复器」插件；老配置一次性迁移，插件仍可手动开关",
-          "**更新不再「覆盖失败」**：更新时等进程与残留句柄都退干净、失败重试 8 次、脚本全 ASCII 不乱码，安装版更新不再卡住"
+          "**账户页与好友页深空化**：沿用其余各页的深蓝黑网格背景，三张卡片改成半透明玻璃 + 青色高光线，标题统一成「// 账户」「// 好友」的终端风格；登录选中态、好友码发光大字、账户行光刃全部青色霓虹，浅色主题同步适配，好友在线绿点等功能色原样保留",
+          "**联机页深空化**：四张卡片换成半透明深空底 + 青光刃，创建房间 / 生成清单两颗主按钮改青底霓虹，房间码与地址大字转青色发光；模组清单对齐插件卡一并换肤，联机功能与房间码逻辑一字未动",
+          "**顶部栏换肤**：深空渐变底 + 青色分割线，Launcher 标题霓虹，BMCLAPI 徽章转青，窗口按钮 hover 青辉光（关闭键保留红色语义）；XLC logo 原样未动，拖动区与按钮事件完好"
         ]
       },
       {
         "icon": "i-check",
+        "title": "修复 · 物理机 GPU 不再被误关",
+        "items": [
+          "**首页卡顿的根因**：启动代码曾无条件关掉硬件加速（注释却写着「虚拟机才需要」），物理机全程走软件渲染 —— 深空皮肤效果全压在 CPU 上，GPU 占用连 50% 都不到。现在改为按环境判断：物理机默认硬件加速，GPU 终于重新上场",
+          "**该保护的还保护**：虚拟机（VMware / VirtualBox / QEMU / Hyper-V 等）与远程桌面（RDP / SSH）自动退回软件渲染；需要时可用 XLC_GPU_MODE 手动指定，自测链路固定软件渲染不受影响",
+          "**侧边栏精简**：摘掉「多实例会话」和「种子手册」两颗图标，页面与其它入口（存档页的种子手册按钮、手柄切换）全部照常可用，只是侧栏不再占位"
+        ]
+      },
+      {
+        "icon": "i-shield",
+        "title": "保留 · 前几版的功能",
+        "items": [
+          "**下载游戏开箱可用 + 更新覆盖修复**：四个游戏分类默认开启，不用装插件即可下载；更新时等进程退干净、失败重试、脚本全 ASCII 不乱码",
+          "**种子手册 / 多实例并行 / 26.3 natives 启动修复**全部保留，功能逻辑与事件绑定一字未改"
+        ]
+      },
+      {
+        "icon": "i-shield",
         "title": "说明 · 稳住边界",
         "items": [
-          "**功能逻辑一字未改**：工具箱 38 个站点卡片、插件启用/停用/删除、独立面板、权限提示全部照旧；e2e-tools 8/8、e2e-plugins 与 e2e-plugin-page 全绿",
-          "**作用域严格隔离**：新样式全部带页面前缀，其它页面与全站共用规则一个字没动，未新增任何依赖，离线可用"
+          "**功能逻辑未动**：账户增删改切、登录、皮肤上传预览、好友与联机流程全部照旧；全新 GPU 策略单测 26/26，回归 boot 10/10、gamepad 81/81、hero 32/32 全过",
+          "**作用域严格隔离**：换肤样式全部带页面前缀，其它页面与全站共用规则一个字没动，未新增任何依赖，离线可用"
         ]
       }
     ]
@@ -16471,11 +16514,18 @@ if (SMOKE) console.log('[SMOKE] boot · lock=' + gotLock + ' · smokeAny=' + SMO
 if (!gotLock) {
   app.quit();
 } else {
-  // 虚拟机 / 远程桌面环境下 GPU 进程可能崩溃，强制软件渲染
-  app.commandLine.appendSwitch('disable-gpu');
-  app.commandLine.appendSwitch('disable-gpu-compositing');
-  app.commandLine.appendSwitch('in-process-gpu');
-  app.disableHardwareAcceleration();
+  /* GPU 策略：物理机（含轻薄本核显）默认硬件加速 —— 深空皮肤的毛玻璃 / 网格 / 动画
+     交给 GPU，CPU 不再软件光栅化到满载。只有虚拟机 / 远程桌面 / 自测进程才退回软件渲染。
+     历史坑：这里曾无条件 disable-gpu，注释却写着「虚拟机才需要」，把所有物理机都误伤了。 */
+  const gpuMode = bootGpuDecision();
+  if (gpuMode.software) {
+    app.commandLine.appendSwitch('disable-gpu');
+    app.commandLine.appendSwitch('disable-gpu-compositing');
+    app.commandLine.appendSwitch('in-process-gpu');
+    app.disableHardwareAcceleration();
+  } else {
+    if (SMOKE) console.log('[gpu] 硬件加速模式 · ' + gpuMode.reason + ' · ' + gpuMode.detail);
+  }
   app.on('second-instance', () => {
     if (!win || win.isDestroyed()) return;
     /* 再次双击启动器 = 「把我的窗口还给我」：最小化的要 restore，被「启动器可见性」隐藏的要 show

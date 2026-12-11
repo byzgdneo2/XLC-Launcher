@@ -2525,3 +2525,291 @@ body.has-bg #page-plugins .plg-card{ backdrop-filter:none; -webkit-backdrop-filt
   #page-tools .tool-card{ will-change:transform; }
   #page-plugins .plg-card{ will-change:transform; }
 }
+
+/* ============================================================
+   深空控制台皮肤 —— 账户页 / 好友页
+   · 全部选择器带 #page-account / #page-friends 前缀，不动全局规则；
+   · 复用 --hud-* 变量，浅色主题自动继承 body.light-bg 的覆盖；
+   · .set-card / .field-line / .hint / .btn-row / .btn 均是全站共用，务必带页面前缀；
+   · 状态 class（.acc-type.active / .pill.* / .mini-item 在线点）保留语义；
+   · 皮肤预览 canvas / pose 按钮是功能核心，只改托底不改交互。
+   ============================================================ */
+
+/* ---- 背景网格（与其余四页同款，只铺这两页） ---- */
+#page-account::before, #page-friends::before{
+  content:''; position:fixed; inset:76px 0 0 76px; pointer-events:none; z-index:0;
+  background-image:
+    linear-gradient(var(--hud-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--hud-grid) 1px, transparent 1px);
+  background-size:44px 44px; opacity:.5;
+  -webkit-mask-image:var(--hud-mask); mask-image:var(--hud-mask);
+}
+/* 不给子元素加 position/z-index：网格 fixed z-index:0 本就在文档流内容之下（主页踩过坑） */
+
+/* ---- 两页标题区 ---- */
+#page-account .page-head h2, #page-friends .page-head h2{
+  color:var(--hud-page-txt); letter-spacing:.4px;
+}
+#page-account .page-head h2::before, #page-friends .page-head h2::before{
+  content:'// '; color:var(--hud-cyan); font-family:var(--mono); font-weight:400;
+}
+#page-account .page-head p, #page-friends .page-head p{
+  color:var(--hud-page-muted); line-height:1.6;
+}
+#page-account .page-head p b, #page-friends .page-head p b{
+  color:var(--hud-page-cyan); font-weight:600;
+}
+
+/* ---- 玻璃卡片（.set-card 是全站共用，只在这两页下覆盖） ---- */
+#page-account .set-card, #page-friends .set-card{
+  background:var(--hud-panel); border:1px solid var(--hud-line);
+  backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+  position:relative; overflow:hidden; border-radius:var(--r-md);
+  transition:border-color .18s ease;
+}
+body.has-bg #page-account .set-card, body.has-bg #page-friends .set-card{
+  backdrop-filter:none; -webkit-backdrop-filter:none;
+}
+#page-account .set-card::before, #page-friends .set-card::before{
+  content:''; position:absolute; top:0; left:18px; right:18px; height:1px; pointer-events:none;
+  background:linear-gradient(90deg, transparent, var(--hud-cyan), transparent); opacity:.5;
+}
+#page-account .set-card:hover, #page-friends .set-card:hover{ border-color:rgba(62,233,255,.32); }
+#page-account .set-card h3, #page-friends .set-card h3{ color:var(--hud-txt); letter-spacing:.3px; }
+#page-account .set-card h3 .ic, #page-friends .set-card h3 .ic{ color:var(--hud-cyan); }
+#page-account .hint, #page-friends .hint{ color:var(--hud-muted); line-height:1.7; }
+/* 浅色主题下卡片是浅灰底，--hud-muted 偏淡；这两页的 hint  deepen 到卡片的深字色 */
+body.light-bg #page-account .hint, body.light-bg #page-friends .hint{ color:#3d4a60; }
+#page-account .hint b, #page-friends .hint b{ color:var(--hud-cyan); }
+#page-account .mut, #page-friends .mut{ color:var(--hud-dim); }
+
+/* ---- 登录类型切换：active 青色（保留 .active 语义） ---- */
+#page-account .acc-type{
+  border-color:var(--hud-line); color:var(--hud-muted); background:var(--hud-panel2);
+}
+#page-account .acc-type:hover{ color:var(--hud-txt); border-color:rgba(62,233,255,.3); }
+#page-account .acc-type.active{
+  border-color:var(--hud-cyan); color:var(--hud-cyan);
+  background:var(--hud-cyan-dim); box-shadow:0 0 12px rgba(62,233,255,.14);
+}
+/* 浅色下 .btn.ghost 的全局白底规则会压过来，明确加深选中态文字与边框 */
+body.light-bg #page-account .acc-type.active{
+  color:#0e7490; border-color:#0e7490; background:rgba(14,116,144,.10); box-shadow:none;
+}
+/* 表单字段标签小型大写 + 输入聚焦青色 */
+#page-account .field-line > span, #page-friends .field-line > span{
+  font-family:var(--mono); font-size:11.5px; letter-spacing:.6px; color:var(--hud-dim);
+}
+#page-account input[type=text], #page-account input[type=password],
+#page-account select, #page-friends input[type=text]{
+  background:var(--hud-panel2); color:var(--hud-txt); border:1px solid var(--hud-line);
+}
+#page-account input[type=text]:focus, #page-account input[type=password]:focus,
+#page-account select:focus, #page-friends input[type=text]:focus{
+  border-color:var(--hud-cyan); box-shadow:0 0 0 3px var(--hud-cyan-dim);
+}
+#page-friends input[type=text]::placeholder{ color:var(--hud-dim); }
+/* 高级选项折叠条 */
+#page-account .acc-adv{ border-top-color:var(--hud-line); }
+#page-account .acc-adv > summary{ color:var(--hud-dim); }
+#page-account .acc-adv > summary:hover{ color:var(--hud-cyan); }
+
+/* ---- 按钮：primary 青、ghost 描边（保留 .btn.primary / .btn.ghost 语义） ---- */
+#page-account .btn.primary, #page-friends .btn.primary{
+  background:var(--hud-cyan); color:#04121b; border-color:var(--hud-cyan);
+  box-shadow:0 2px 10px rgba(62,233,255,.28);
+}
+#page-account .btn.primary:hover, #page-friends .btn.primary:hover{ filter:brightness(1.1); }
+#page-account .btn.ghost, #page-friends .btn.ghost{
+  color:var(--hud-muted); border-color:var(--hud-line); background:var(--hud-panel2);
+}
+#page-account .btn.ghost:hover, #page-friends .btn.ghost:hover{
+  color:var(--hud-cyan); border-color:rgba(62,233,255,.4); background:var(--hud-cyan-dim);
+}
+/* 好友码大号字是内联 color:var(--acc2) —— 这里用 !important 覆盖成青色霓虹 */
+#page-friends #frMyCode{
+  color:var(--hud-cyan) !important; text-shadow:var(--hud-glow);
+}
+
+/* ---- 账户列表行（动态 .ver-row.mod-row）：玻璃底 + 青色光刃 ---- */
+#page-account .ver-row{
+  background:var(--hud-panel); border:1px solid var(--hud-line);
+  border-radius:9px; transition:border-color .18s ease, transform .18s ease;
+}
+#page-account .ver-row:hover{ border-color:rgba(62,233,255,.35); transform:translateX(2px); }
+#page-account .mod-title b, #page-account .mod-main b{ color:var(--hud-txt); }
+#page-account .mod-file, #page-account .mod-main > span{ color:var(--hud-muted); }
+/* 账户行 pill 沿用深空配色（release 绿 / snapshot 琥珀 / loader 灰 / warn 琥珀） */
+#page-account .ver-row .pill.release{
+  background:rgba(52,211,153,.12); color:var(--hud-green); border:1px solid rgba(52,211,153,.35);
+}
+#page-account .ver-row .pill.snapshot{
+  background:rgba(251,191,36,.12); color:var(--hud-amber); border:1px solid rgba(251,191,36,.35);
+}
+#page-account .ver-row .pill.loader{ background:rgba(120,160,210,.12); color:var(--hud-muted); border:1px solid var(--hud-line); }
+#page-account .ver-row .pill.warn{ background:rgba(251,191,36,.12); color:var(--hud-amber); }
+/* 头像占位托底 */
+#page-account .mod-ic-wrap, #page-account .mod-ic.ph{
+  background:var(--hud-panel2); border:1px solid var(--hud-line); color:var(--hud-cyan);
+}
+
+/* ---- 皮肤预览：canvas 托底 + pose 按钮霓虹（只改视觉，不碰 canvas 与事件） ---- */
+#page-account .acc-rig-wrap{
+  background:rgba(8,14,22,.5); border:1px solid var(--hud-line);
+  box-shadow:inset 0 0 30px rgba(62,233,255,.06);
+}
+body.light-bg #page-account .acc-rig-wrap{ background:rgba(244,249,251,.9); }
+#page-account .pose-row button, #page-account .skin-play .pose-row button{
+  background:var(--hud-panel2); color:var(--hud-muted); border:1px solid var(--hud-line);
+}
+#page-account .pose-row button:hover, #page-account .skin-play .pose-row button:hover{
+  color:var(--hud-cyan); border-color:rgba(62,233,255,.4); background:var(--hud-cyan-dim);
+}
+#page-account .pose-row button.active, #page-account .skin-play .pose-row button.active{
+  color:var(--hud-cyan); border-color:var(--hud-cyan); background:var(--hud-cyan-dim);
+}
+#page-account .acc-set-cap{ color:var(--hud-dim); }
+#page-account .acc-set-tip{ color:var(--hud-dim); }
+#page-account .skin-play-text{ color:var(--hud-muted); }
+#page-account .skin-play-text b{ color:var(--hud-cyan); }
+
+/* ---- 好友列表行（动态 .mini-item）：玻璃底 + 青色 hover ---- */
+#page-friends .mini-item{
+  background:var(--hud-panel); border:1px solid transparent; border-bottom-color:var(--hud-line);
+  border-radius:9px; transition:background .18s ease, border-color .18s ease;
+}
+#page-friends .mini-item:hover{ background:var(--hud-cyan-dim); border-color:var(--hud-line); }
+#page-friends .mini-item .dot-ic{
+  background:rgba(62,233,255,.10); color:var(--hud-cyan); border:1px solid rgba(62,233,255,.18);
+}
+#page-friends .mini-item .mi-main b{ color:var(--hud-txt); }
+#page-friends .mini-item .mi-main span{ color:var(--hud-muted); }
+/* 在线绿点 (#34d399) 是功能状态色，内联样式保留，不动 */
+#page-friends .empty-sm{ color:var(--hud-dim); }
+#page-friends .plg-tip{ color:var(--hud-page-muted); }
+
+/* ============================================================
+   深空控制台皮肤 —— 侧边栏 #rail（只改这一条，不外溢到其它元素）
+   · 全部选择器以 #rail 开头；#railInd 只改颜色/辉光，top/height/opacity 由 JS 控制不动；
+   · Logo 是内联 SVG 绿色渐变（红线不动），用 hue-rotate 把绿转青；
+   · 状态 class（.rail-btn.active / hover）保留语义，只换深空配色。
+   ============================================================ */
+#rail{
+  background:linear-gradient(180deg, rgba(12,20,36,.96), rgba(8,14,24,.96));
+  border-right:1px solid rgba(62,233,255,.16);
+  box-shadow:inset -1px 0 0 rgba(62,233,255,.05), 4px 0 20px rgba(0,0,0,.18);
+}
+/* 滑动指示条：青色霓虹（top/height/opacity/transition 都归 JS 与全局规则，不碰） */
+#railInd{
+  background:var(--hud-cyan);
+  box-shadow:0 0 10px rgba(62,233,255,.7), 0 0 22px rgba(62,233,255,.35);
+}
+/* Logo：内联 SVG 是绿→青绿渐变，hue-rotate 把整个色相转到青蓝系 */
+.rail-logo{ filter:drop-shadow(0 4px 14px rgba(62,233,255,.35)) hue-rotate(24deg) saturate(1.15); }
+/* 导航按钮：默认冷灰、hover 青描边、active 青底发光（.active 语义保留） */
+#railNav .rail-btn{ color:var(--hud-dim); }
+#railNav .rail-btn .ic{ opacity:.85; }
+#railNav .rail-btn:hover{
+  background:rgba(62,233,255,.08); color:var(--hud-cyan);
+}
+#railNav .rail-btn:hover .ic{ opacity:1; }
+#railNav .rail-btn.active{
+  background:linear-gradient(135deg, rgba(62,233,255,.18), rgba(62,233,255,.06));
+  color:var(--hud-cyan);
+  box-shadow:inset 0 0 0 1px rgba(62,233,255,.28), 0 0 16px rgba(62,233,255,.14);
+}
+#railNav .rail-btn.active .ic{ opacity:1; filter:drop-shadow(0 0 6px rgba(62,233,255,.5)); }
+/* 社区按钮等带角标/图片的变体：保留图片本身，只加青描边 */
+#railNav .rail-btn img.rail-img{ box-shadow:0 0 0 1px rgba(62,233,255,.3); }
+/* 动效克制：图标位移已在全局规则，这里不叠加循环动画 */
+
+/* ============================================================
+   侧边栏图标精简 —— 只摘两颗图标，不改功能 / 页面 / 其它入口
+   · 多实例会话（data-page=sessions）：侧栏入口隐藏；
+   · 种子手册（data-page=seeds）：侧栏入口隐藏，存档页的「种子手册」按钮照旧可用。
+   · 用 display:none 而非删 DOM，gotoPage('sessions'|'seeds')、手柄 gpRail 仍可直接进页。
+   ============================================================ */
+#railNav .rail-btn[data-page="sessions"],
+#railNav .rail-btn[data-page="seeds"]{ display:none; }
+
+/* ============================================================
+   深空控制台皮肤 —— 顶栏 #titlebar（只改这一条，不外溢）
+   · 顶栏在浅色主题下仍是深色 chrome（--bg1 不随 light-bg 变），恒用浅字；
+   · XLC logo 在 #rail 里，不在顶栏，本次不动；
+   · 窗口按钮的尺寸/位置/drag 区/事件全不动，只换配色与 hover 辉光。
+   ============================================================ */
+#titlebar{
+  background:linear-gradient(180deg, rgba(14,22,38,.98), rgba(9,15,26,.98));
+  border-bottom:1px solid rgba(62,233,255,.18);
+  box-shadow:inset 0 -1px 0 rgba(62,233,255,.05);
+}
+.tb-name{ color:var(--hud-page-muted); letter-spacing:.6px; }
+.tb-name b{
+  color:var(--hud-page-cyan);
+  text-shadow:0 0 10px rgba(62,233,255,.45);
+}
+/* 来源徽章（BMCLAPI）：青色描边 pill，代替原来的绿色 accent */
+.tb-pill{
+  background:rgba(62,233,255,.10);
+  color:var(--hud-page-cyan);
+  border-color:rgba(62,233,255,.32);
+  letter-spacing:.3px;
+}
+/* 窗口按钮：默认冷灰，hover 青底青辉光；关闭保留红色语义但换成深空红 */
+#titlebar .tb-win button:hover{
+  background:rgba(62,233,255,.12);
+  color:var(--hud-page-cyan);
+  box-shadow:inset 0 0 0 1px rgba(62,233,255,.28), 0 0 12px rgba(62,233,255,.15);
+}
+#btnClose:hover{
+  background:rgba(251,113,133,.16) !important;
+  color:#fb7185 !important;
+  box-shadow:inset 0 0 0 1px rgba(251,113,133,.35), 0 0 12px rgba(251,113,133,.18) !important;
+}
+
+/* ============================================================
+   深空控制台皮肤 —— 联机页 #page-mp（只改这一页，不外溢）
+   · .set-card / .btn / .hint / .field-line 是全站共用类，全部带 #page-mp 前缀；
+   · 卡片用半透明实色（不叠 backdrop-filter，避免 CPU/GPU 再吃毛玻璃开销）；
+   · 房间码 / 地址是内联 color:var(--acc2) 绿字，用 !important 转青霓虹；
+   · 联机状态功能色（在线绿点等）不动。
+   ============================================================ */
+#page-mp .page-head h2{ color:var(--hud-page-txt); letter-spacing:.4px; }
+#page-mp .page-head p{ color:var(--hud-page-muted); line-height:1.6; }
+#page-mp .page-head p b{ color:var(--hud-page-cyan); font-weight:600; }
+/* 玻璃卡片：全站共用 set-card，只在本页覆盖 */
+#page-mp .set-card{
+  background:var(--hud-panel2); border:1px solid var(--hud-line);
+  border-radius:var(--r-md); position:relative; overflow:hidden;
+  transition:border-color .18s ease;
+}
+#page-mp .set-card::before{
+  content:''; position:absolute; top:0; left:18px; right:18px; height:1px; pointer-events:none;
+  background:linear-gradient(90deg, transparent, var(--hud-page-cyan), transparent); opacity:.5;
+}
+#page-mp .set-card:hover{ border-color:rgba(62,233,255,.32); }
+#page-mp .set-card h3{ color:var(--hud-page-txt); letter-spacing:.3px; }
+#page-mp .set-card h3 .ic{ color:var(--hud-page-cyan); }
+#page-mp .hint{ color:var(--hud-page-muted); line-height:1.7; }
+#page-mp .hint b{ color:var(--hud-page-cyan); }
+/* 主按钮（创建房间 / 生成清单）：青底霓虹，代替绿色 --grad */
+#page-mp .btn.primary{
+  background:linear-gradient(135deg, #0e7490, #0891b2);
+  border:none; color:#eafbff; box-shadow:0 4px 16px rgba(14,116,144,.35);
+}
+#page-mp .btn.primary:hover{ box-shadow:0 4px 22px rgba(14,116,144,.55); }
+#page-mp .btn.ghost{ color:var(--hud-page-muted); border-color:var(--hud-line); }
+#page-mp .btn.ghost:hover{ color:var(--hud-page-cyan); border-color:rgba(62,233,255,.4); }
+/* 房间码输入框：青描边聚焦 */
+#page-mp .field-line input[type=text]{ background:rgba(8,15,28,.86); border-color:var(--hud-line); color:var(--hud-page-txt); }
+#page-mp .field-line input[type=text]:focus{ border-color:var(--hud-page-cyan); box-shadow:0 0 0 2px rgba(62,233,255,.14); }
+/* 房间码 / 地址大字：覆盖内联绿色 */
+#page-mp #mpCodeBig, #page-mp #mpUrlBig{
+  color:var(--hud-page-cyan) !important;
+  text-shadow:0 0 16px rgba(62,233,255,.4);
+}
+/* 模组清单对齐插件卡：内部条 / 标签 / 文本域 */
+#page-mp .mp-plg-card .plg-tag{ color:var(--hud-page-muted); border-color:var(--hud-line); background:rgba(62,233,255,.08); }
+#page-mp .ma-send{ background:rgba(62,233,255,.05); border-color:var(--hud-line); }
+#page-mp .ma-send select, #page-mp textarea{ background:rgba(8,15,28,.86); border-color:var(--hud-line); color:var(--hud-page-txt); }
+#page-mp .ma-col > b{ color:var(--hud-page-txt); }

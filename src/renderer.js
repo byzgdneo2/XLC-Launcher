@@ -295,7 +295,12 @@ function moveRailInd() {
   const ind = $('#railInd');
   const btn = $('#railNav .rail-btn.active');
   if (!ind) return;
-  if (!btn) { ind.style.opacity = '0'; return; }   // 二级页（存档管理等）无侧栏入口 → 隐藏指示条
+  /* 二级页无侧栏入口 → 隐藏；侧栏图标被 CSS 隐藏（display:none）时 rect 为 0，
+     也隐藏，否则指示条会挂到侧栏顶端成为一条悬空青线（sessions/seeds 摘图标后踩到）。 */
+  if (!btn || !btn.getClientRects().length || btn.getBoundingClientRect().height < 1) {
+    ind.style.opacity = '0';
+    return;
+  }
   const rb = btn.getBoundingClientRect(), rr = $('#rail').getBoundingClientRect();
   if (!rr.height) return;
   if (!railIndPlaced) ind.style.transition = 'none';   /* 只跳过这一次的过渡 */
