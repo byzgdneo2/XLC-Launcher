@@ -2813,3 +2813,182 @@ body.light-bg #page-account .acc-rig-wrap{ background:rgba(244,249,251,.9); }
 #page-mp .ma-send{ background:rgba(62,233,255,.05); border-color:var(--hud-line); }
 #page-mp .ma-send select, #page-mp textarea{ background:rgba(8,15,28,.86); border-color:var(--hud-line); color:var(--hud-page-txt); }
 #page-mp .ma-col > b{ color:var(--hud-page-txt); }
+
+/* ============================================================
+   深空控制台皮肤 —— 诊断页 #page-diag（只改这一页，不外溢）
+   · .set-card / .field-line / .btn / .hint / .empty-sm 是全站共用类，全部带前缀；
+   · 卡片半透明实色，不叠 backdrop-filter；诊断结果区（.diag-* 运行时注入）一并换肤；
+   · 浅色主题下内容区仍深底，恒用 --hud-page-* 浅字。
+   ============================================================ */
+#page-diag .page-head h2{ color:var(--hud-page-txt); letter-spacing:.4px; }
+#page-diag .page-head p{ color:var(--hud-page-muted); line-height:1.6; }
+#page-diag .page-head .ghost-btn{ color:var(--hud-page-muted); border-color:var(--hud-line); }
+#page-diag .page-head .ghost-btn:hover{ color:var(--hud-page-cyan); border-color:rgba(62,233,255,.4); }
+#page-diag .set-card{
+  background:var(--hud-panel2); border:1px solid var(--hud-line);
+  border-radius:var(--r-md); position:relative; overflow:hidden;
+  transition:border-color .18s ease;
+}
+#page-diag .set-card::before{
+  content:''; position:absolute; top:0; left:18px; right:18px; height:1px; pointer-events:none;
+  background:linear-gradient(90deg, transparent, var(--hud-page-cyan), transparent); opacity:.5;
+}
+#page-diag .set-card:hover{ border-color:rgba(62,233,255,.32); }
+#page-diag .set-card h3{ color:var(--hud-page-txt); letter-spacing:.3px; }
+#page-diag .set-card h3 .ic{ color:var(--hud-page-cyan); }
+#page-diag .field-line > span{ color:var(--hud-page-muted); }
+#page-diag .field-line select, #page-diag .field-line input{
+  background:rgba(8,15,28,.86); border-color:var(--hud-line); color:var(--hud-page-txt);
+}
+#page-diag .field-line select:focus, #page-diag .field-line input:focus{
+  border-color:var(--hud-page-cyan); box-shadow:0 0 0 2px rgba(62,233,255,.12);
+}
+#page-diag .btn.primary{
+  background:linear-gradient(135deg, #0e7490, #0891b2); border:none; color:#eafbff;
+  box-shadow:0 4px 16px rgba(14,116,144,.35);
+}
+#page-diag .btn.primary:hover{ box-shadow:0 4px 22px rgba(14,116,144,.55); }
+#page-diag .btn:not(.primary){ color:var(--hud-page-muted); border-color:var(--hud-line); }
+#page-diag .btn:not(.primary):hover{ color:var(--hud-page-cyan); border-color:rgba(62,233,255,.4); }
+#page-diag .diag-note, #page-diag .empty-sm, #page-diag .diag-export-hint{ color:var(--hud-page-muted); }
+#page-diag .diag-export-row{ border-top-color:var(--hud-line); }
+/* 诊断结果：规则卡 / 崩溃记录 / AI 结论 / 证据代码 —— 运行时注入，逐个覆盖 */
+#page-diag .diag-rule{ background:var(--hud-panel); border-color:var(--hud-line); }
+#page-diag .diag-rule-t{ color:var(--hud-page-txt); }
+#page-diag .diag-rule-b{ color:var(--hud-page-muted); }
+#page-diag .diag-rule-b b, #page-diag .diag-rule-t .pill{ color:var(--hud-page-cyan); }
+#page-diag .diag-rule-m, #page-diag .diag-src, #page-diag .diag-evidence,
+#page-diag .diag-evidence summary, #page-diag .diag-launch code{ color:var(--hud-page-muted); }
+#page-diag .diag-src code, #page-diag .diag-headline code{
+  background:var(--hud-panel); border-color:var(--hud-line); color:var(--hud-page-txt);
+}
+#page-diag .diag-launch{ border-color:var(--hud-line); background:var(--hud-panel); }
+#page-diag .diag-launch code{ color:var(--hud-page-muted); }
+#page-diag .diag-ai{
+  background:var(--hud-panel); border-color:rgba(62,233,255,.28); color:var(--hud-page-txt);
+}
+
+/* ============================================================
+   深空控制台皮肤 —— 导入页 #page-import（只改这一页，不外溢）
+   · .imp-card / .imp-ic / .path-line 是本页专属，.card / .btn / .ghost-btn 带前缀隔离；
+   · 图标托底由绿转青，.dim 禁用态保留语义只换深空冷灰；
+   · 卡片半透明实色，不叠 backdrop-filter。
+   ============================================================ */
+#page-import .page-head h2{ color:var(--hud-page-txt); letter-spacing:.4px; }
+#page-import .page-head p{ color:var(--hud-page-muted); line-height:1.6; }
+#page-import .page-head p b{ color:var(--hud-page-cyan); font-weight:600; }
+/* 三张导入卡 */
+#page-import .imp-card{
+  background:var(--hud-panel2); border:1px solid var(--hud-line);
+  border-radius:var(--r-md); position:relative; overflow:hidden;
+  transition:border-color .18s ease;
+}
+#page-import .imp-card::before{
+  content:''; position:absolute; top:0; left:18px; right:18px; height:1px; pointer-events:none;
+  background:linear-gradient(90deg, transparent, var(--hud-page-cyan), transparent); opacity:.5;
+}
+#page-import .imp-card:hover{ border-color:rgba(62,233,255,.32); }
+#page-import .imp-ic{ background:rgba(62,233,255,.12); color:var(--hud-page-cyan); }
+#page-import .imp-ic.dim{ background:rgba(120,160,210,.08); color:var(--hud-page-muted); }
+#page-import .imp-card h3{ color:var(--hud-page-txt); letter-spacing:.3px; }
+#page-import .imp-card p{ color:var(--hud-page-muted); }
+#page-import .imp-card .btn.primary{
+  background:linear-gradient(135deg, #0e7490, #0891b2); border:none; color:#eafbff;
+  box-shadow:0 4px 16px rgba(14,116,144,.32);
+}
+#page-import .imp-card .btn.primary:hover{ box-shadow:0 4px 22px rgba(14,116,144,.52); }
+/* 当前游戏目录条 */
+#page-import .card{
+  background:var(--hud-panel2); border:1px solid var(--hud-line); border-radius:var(--r-md);
+  position:relative; overflow:hidden;
+}
+#page-import .card::before{
+  content:''; position:absolute; top:0; left:18px; right:18px; height:1px; pointer-events:none;
+  background:linear-gradient(90deg, transparent, var(--hud-page-cyan), transparent); opacity:.5;
+}
+#page-import .card-head h3{ color:var(--hud-page-txt); letter-spacing:.3px; }
+#page-import .card-head h3 .ic{ color:var(--hud-page-cyan); }
+#page-import .card-head .ghost-btn{ color:var(--hud-page-muted); border-color:var(--hud-line); }
+#page-import .card-head .ghost-btn:hover{ color:var(--hud-page-cyan); border-color:rgba(62,233,255,.4); }
+#page-import .path-line{
+  background:rgba(8,15,28,.86); border-color:var(--hud-line); color:var(--hud-page-muted);
+}
+#page-import .scan-summary{ color:var(--hud-page-muted); }
+#page-import .scan-summary b{ color:var(--hud-page-cyan); }
+#page-import .soon{ color:var(--hud-page-muted); border-color:var(--hud-line); }
+
+/* ============================================================
+   深空控制台皮肤 —— 设置页 #page-settings（只改这一页，不外溢）
+   · set-group / set-card / field-line / radio-row / btn / hint / lock-pill 是全站共用类，全部带前缀；
+   · radio 选中（:has(input:checked)）由绿转青；upd-state.ok/err、st-dot、lat.slow/fail
+     等功能状态色保留不动（语义色，与好友在线绿点同理）；
+   · 卡片半透明实色，不叠 backdrop-filter。
+   ============================================================ */
+#page-settings .page-head h2{ color:var(--hud-page-txt); letter-spacing:.4px; }
+#page-settings .page-head p{ color:var(--hud-page-muted); line-height:1.6; }
+/* 分组标题 + 分隔线 */
+#page-settings .set-group h2{ color:var(--hud-page-txt); letter-spacing:.4px; }
+#page-settings .set-group h2 .ic{ color:var(--hud-page-cyan); }
+#page-settings .set-group .sg-line{
+  background:linear-gradient(90deg, rgba(62,233,255,.35), rgba(120,160,210,.12));
+}
+#page-settings .set-group .sg-desc{ color:var(--hud-page-muted); }
+/* 卡片 */
+#page-settings .set-card{
+  background:var(--hud-panel2); border:1px solid var(--hud-line);
+  border-radius:var(--r-md); position:relative; overflow:hidden;
+  transition:border-color .18s ease;
+}
+#page-settings .set-card::before{
+  content:''; position:absolute; top:0; left:18px; right:18px; height:1px; pointer-events:none;
+  background:linear-gradient(90deg, transparent, var(--hud-page-cyan), transparent); opacity:.5;
+}
+#page-settings .set-card:hover{ border-color:rgba(62,233,255,.32); }
+#page-settings .set-card h3{ color:var(--hud-page-txt); letter-spacing:.3px; }
+#page-settings .set-card h3 .ic{ color:var(--hud-page-cyan); }
+/* 字段 / 输入 / 数字框 */
+#page-settings .field-line > span{ color:var(--hud-page-muted); }
+#page-settings .field-line input[type=text], #page-settings .field-line input[type=number],
+#page-settings .field-line select{
+  background:rgba(8,15,28,.86); border-color:var(--hud-line); color:var(--hud-page-txt);
+}
+#page-settings .field-line input:focus, #page-settings .field-line select:focus{
+  border-color:var(--hud-page-cyan); box-shadow:0 0 0 2px rgba(62,233,255,.12);
+}
+#page-settings .color-wrap input[type=color]{ border-color:var(--hud-line); background:var(--hud-panel); }
+/* 单选源卡片：选中态绿→青（功能状态色 .lat.slow/.fail 保留） */
+#page-settings .radio-row{ border-color:var(--hud-line); }
+#page-settings .radio-row:hover{ border-color:rgba(62,233,255,.3); }
+#page-settings .radio-row:has(input:checked){
+  border-color:rgba(62,233,255,.55); background:rgba(62,233,255,.08);
+  box-shadow:inset 0 0 18px rgba(62,233,255,.06);
+}
+#page-settings .radio-row input{ accent-color:#0e7490; }
+#page-settings .radio-main b{ color:var(--hud-page-txt); }
+#page-settings .radio-main b em{ color:var(--hud-page-cyan); }
+#page-settings .radio-main span{ color:var(--hud-page-muted); }
+#page-settings .lat{ color:var(--hud-page-cyan); }
+/* 勾选项 / 锁标 / 提示 */
+#page-settings .check-row{ color:var(--hud-page-txt); }
+#page-settings .check-row input[type=checkbox]{ accent-color:#0e7490; }
+#page-settings .lock-pill{ color:var(--hud-page-cyan); border-color:rgba(62,233,255,.3); background:rgba(62,233,255,.08); }
+#page-settings .hint, #page-settings .lic-row span{ color:var(--hud-page-muted); line-height:1.7; }
+#page-settings .hint b{ color:var(--hud-page-cyan); }
+#page-settings .lic-row b{ color:var(--hud-page-txt); }
+/* 按钮 */
+#page-settings .btn.primary{
+  background:linear-gradient(135deg, #0e7490, #0891b2); border:none; color:#eafbff;
+  box-shadow:0 4px 16px rgba(14,116,144,.3);
+}
+#page-settings .btn.primary:hover{ box-shadow:0 4px 22px rgba(14,116,144,.5); }
+#page-settings .btn.ghost{ color:var(--hud-page-muted); border-color:var(--hud-line); }
+#page-settings .btn.ghost:hover{ color:var(--hud-page-cyan); border-color:rgba(62,233,255,.4); }
+/* 版本更新区：中性文字/版本号青，功能状态色 .upd-state.ok/err/new、.upd-dot 原样保留 */
+#page-settings .upd-now span{ color:var(--hud-page-muted); }
+#page-settings .upd-now b{ color:var(--hud-page-cyan); }
+#page-settings .upd-box{ background:var(--hud-panel); border-color:var(--hud-line); }
+/* 背景图模式（body.has-bg）：三页卡片退回不透明实色，与账户/好友页同口径，
+   避免深空半透明底透出背景图（个性化「面板实色」约定）。 */
+body.has-bg #page-diag .set-card,
+body.has-bg #page-import .imp-card, body.has-bg #page-import .card,
+body.has-bg #page-settings .set-card{ background:var(--hud-panel2); }
