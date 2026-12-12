@@ -258,6 +258,10 @@ input[type=range]{ accent-color:var(--acc); flex:1; }
 .tab-off:hover{ color:var(--tx2); }
 
 .ver-list{ display:flex; flex-direction:column; gap:7px; max-height:calc(100vh - 300px); overflow-y:auto; padding-right:4px; }
+/* 行在竖向 flex 列表里永不被压缩：flex 子项默认 flex-shrink:1，一旦容器 max-height 不够，
+   行会被压扁而不是触发滚动；若行上还带 overflow:hidden，min-height:auto 会退化成 0，
+   可以压到只剩一条缝（图标被裁成竖条、模组名和元信息各露一半）。滚动条要的是溢出，不是压缩。 */
+.ver-list > .ver-row{ flex:0 0 auto; }
 .ver-row{
   display:flex; align-items:center; gap:14px; padding:12px 16px;
   background:var(--card); border:1px solid var(--line); border-radius:var(--r-md); transition:.15s;
@@ -2992,3 +2996,129 @@ body.light-bg #page-account .acc-rig-wrap{ background:rgba(244,249,251,.9); }
 body.has-bg #page-diag .set-card,
 body.has-bg #page-import .imp-card, body.has-bg #page-import .card,
 body.has-bg #page-settings .set-card{ background:var(--hud-panel2); }
+
+/* ============================================================
+   深空控制台皮肤 —— 六个内置插件面板（点「打开」后的内容区）
+   · 容器：#plgSeedmap / #plgServer / #plgGamepad / #plgTranslator / #plgBackup / #plgModalign
+   · 六个徽章的内联 --c 是插件身份色（绿/橙/紫/蓝/青绿/紫），保留不动；
+   · 面板背景网格来自 #page-plugins 页级，这里只换控件：按钮绿→青、选中/勾选绿→青、
+     卡片玻璃化、专属区（srv/gp/tr）深空化；功能状态色与禁用态语义保留。
+   ============================================================ */
+#plgSeedmap .card, #plgServer .card, #plgGamepad .card,
+#plgTranslator .card, #plgBackup .card, #plgModalign .card{
+  background:var(--hud-panel2); border:1px solid var(--hud-line); border-radius:var(--r-md);
+}
+#plgSeedmap .card h3, #plgServer .card h3, #plgGamepad .card h3,
+#plgTranslator .card h3, #plgBackup .card h3, #plgModalign .card h3{
+  color:var(--hud-page-txt); letter-spacing:.3px;
+}
+#plgSeedmap .card h3 .ic, #plgServer .card h3 .ic, #plgGamepad .card h3 .ic,
+#plgTranslator .card h3 .ic, #plgBackup .card h3 .ic, #plgModalign .card h3 .ic{ color:var(--hud-page-cyan); }
+#plgSeedmap .hint, #plgServer .hint, #plgGamepad .hint,
+#plgTranslator .hint, #plgBackup .hint, #plgModalign .hint{ color:var(--hud-page-muted); }
+#plgSeedmap .hint b, #plgServer .hint b, #plgGamepad .hint b,
+#plgTranslator .hint b, #plgBackup .hint b, #plgModalign .hint b{ color:var(--hud-page-cyan); }
+/* 输入 / 下拉 / 数字框 */
+#plgSeedmap input, #plgSeedmap select, #plgServer input, #plgServer select,
+#plgGamepad input, #plgGamepad select, #plgTranslator input, #plgTranslator select,
+#plgBackup input, #plgBackup select, #plgModalign input, #plgModalign select{
+  background:rgba(8,15,28,.86); border-color:var(--hud-line); color:var(--hud-page-txt);
+}
+#plgSeedmap input:focus, #plgSeedmap select:focus, #plgServer input:focus, #plgServer select:focus,
+#plgGamepad input:focus, #plgGamepad select:focus, #plgTranslator input:focus,
+#plgBackup input:focus, #plgBackup select:focus, #plgModalign input:focus, #plgModalign select:focus{
+  border-color:var(--hud-page-cyan); box-shadow:0 0 0 2px rgba(62,233,255,.12);
+}
+#plgSeedmap .field > span, #plgServer .field > span, #plgGamepad .field > span,
+#plgBackup .field > span, #plgModalign .field > span{ color:var(--hud-page-muted); }
+/* 主按钮：绿渐变 → 青渐变（六个面板全部） */
+#plgSeedmap .btn.primary, #plgServer .btn.primary, #plgGamepad .btn.primary,
+#plgTranslator .btn.primary, #plgBackup .btn.primary, #plgModalign .btn.primary{
+  background:linear-gradient(135deg, #0e7490, #0891b2); border:none; color:#eafbff;
+  box-shadow:0 4px 16px rgba(14,116,144,.32);
+}
+#plgSeedmap .btn.primary:hover, #plgServer .btn.primary:hover, #plgGamepad .btn.primary:hover,
+#plgTranslator .btn.primary:hover, #plgBackup .btn.primary:hover, #plgModalign .btn.primary:hover{
+  box-shadow:0 4px 22px rgba(14,116,144,.52);
+}
+/* 幽灵按钮 / 返回键 */
+#plgSeedmap .btn.ghost, #plgServer .btn.ghost, #plgGamepad .btn.ghost,
+#plgTranslator .btn.ghost, #plgBackup .btn.ghost, #plgModalign .btn.ghost{
+  color:var(--hud-page-muted); border-color:var(--hud-line);
+}
+#plgSeedmap .btn.ghost:hover, #plgServer .btn.ghost:hover, #plgGamepad .btn.ghost:hover,
+#plgTranslator .btn.ghost:hover, #plgBackup .btn.ghost:hover, #plgModalign .btn.ghost:hover{
+  color:var(--hud-page-cyan); border-color:rgba(62,233,255,.4);
+}
+/* 面板标题（plg-head 已有页级规则，补副标题与关闭键） */
+#plgSeedmap .plg-head .icon-only, #plgServer .plg-head .icon-only,
+#plgGamepad .plg-head .icon-only, #plgTranslator .plg-head .icon-only,
+#plgBackup .plg-head .icon-only, #plgModalign .plg-head .icon-only{
+  color:var(--hud-page-muted); background:rgba(62,233,255,.05); border-color:var(--hud-line);
+}
+#plgSeedmap .plg-head .icon-only:hover, #plgServer .plg-head .icon-only:hover,
+#plgGamepad .plg-head .icon-only:hover, #plgTranslator .plg-head .icon-only:hover,
+#plgBackup .plg-head .icon-only:hover, #plgModalign .plg-head .icon-only:hover{
+  color:var(--hud-page-cyan); border-color:rgba(62,233,255,.4);
+}
+/* 复选 / 单选勾选项：绿勾 → 青勾（功能开/关语义保留，只换色） */
+#plgGamepad .check-row, #plgBackup .check-row{
+  border-color:var(--hud-line); background:rgba(8,15,28,.4); color:var(--hud-page-txt);
+}
+#plgGamepad .check-row input:checked, #plgBackup .check-row input:checked{ accent-color:#0e7490; }
+#plgGamepad .radio-row:has(input:checked), #plgBackup .radio-row:has(input:checked){
+  border-color:rgba(62,233,255,.45); background:rgba(62,233,255,.07);
+}
+/* 面板内 tab（模组对齐页等）：active 绿字 → 青字 */
+#plgModalign .tab.active, #plgServer .tab.active{ color:var(--hud-page-cyan); }
+#plgModalign .tabs, #plgServer .tabs{ background:var(--hud-panel); border-color:var(--hud-line); }
+
+/* ---- 一键开服面板专属：核心选择卡 / 进度条 / 控制台底 ---- */
+#plgServer .tools-group{ color:var(--hud-page-txt); }
+#plgServer .tools-group .ic{ color:var(--hud-page-cyan); }
+#plgServer .srv-card{ background:var(--hud-panel); border-color:var(--hud-line); }
+#plgServer .srv-card:hover{ border-color:rgba(62,233,255,.35); }
+#plgServer .srv-card.sel{ border-color:var(--hud-page-cyan); background:rgba(62,233,255,.08); }
+#plgServer .srv-info b{ color:var(--hud-page-txt); }
+#plgServer .srv-info span{ color:var(--hud-page-muted); }
+#plgServer .srv-bar{ background:rgba(120,160,210,.14); }
+#plgServer .srv-bar i{ background:linear-gradient(90deg,#0e7490,#22d3ee); }
+#plgServer .srv-prog > span, #plgServer .t-dim{ color:var(--hud-page-muted); }
+#plgServer .srv-console{ background:var(--hud-panel); border-color:var(--hud-line); }
+#plgServer .srv-console-head{ border-bottom-color:var(--hud-line); color:var(--hud-page-txt); }
+#plgServer .srv-log{ color:var(--hud-page-muted); }
+/* .srv-state.on / .srv-dot.on 绿点是运行状态语义色，保留不动 */
+
+/* ---- 手柄控制面板专属：连接点/按键按下态（功能态保留语义，只换青） ---- */
+#plgGamepad .gp-top .card{ background:var(--hud-panel2); }
+#plgGamepad .gp-conn b{ color:var(--hud-page-txt); }
+#plgGamepad .gp-meta{ color:var(--hud-page-muted); }
+#plgGamepad .gp-dot.on{ background:var(--hud-page-cyan); box-shadow:0 0 0 4px rgba(62,233,255,.16); }
+#plgGamepad .gp-stick{ border-color:var(--hud-line); background:var(--hud-panel); }
+#plgGamepad .gp-stick-x, #plgGamepad .gp-stick-y{ background:var(--hud-line); }
+#plgGamepad .gp-stick i{ background:var(--hud-page-cyan); box-shadow:0 0 10px rgba(62,233,255,.5); }
+#plgGamepad .gp-keys i{ border-color:var(--hud-line); color:var(--hud-page-muted); background:var(--hud-panel); }
+#plgGamepad .gp-keys i.on{ background:var(--hud-page-cyan); border-color:var(--hud-page-cyan); color:#0b0d11; }
+#plgGamepad .mem-val{ color:var(--hud-page-cyan); }
+/* 摇杆死区滑块 */
+#plgGamepad input[type=range]{ accent-color:#0e7490; }
+
+/* ---- 模组翻译器专属：上传区 / 进度条 / 事实表（成功绿勾 tr-ok 保留） ---- */
+#plgTranslator .tr-drop{ border-color:var(--hud-line); background:var(--hud-panel); }
+#plgTranslator .tr-drop:hover{ border-color:var(--hud-page-cyan); background:rgba(62,233,255,.07); }
+#plgTranslator .tr-drop .ic.lg, #plgTranslator .tr-drop b{ color:var(--hud-page-cyan); }
+#plgTranslator .tr-drop > span{ color:var(--hud-page-muted); }
+#plgTranslator .tr-file{ background:var(--hud-panel); border-color:var(--hud-line); }
+#plgTranslator .tr-file b{ color:var(--hud-page-txt); }
+#plgTranslator .tr-dots, #plgTranslator .tr-hint{ color:var(--hud-page-muted); }
+#plgTranslator .tr-fact > span{ color:var(--hud-page-muted); }
+#plgTranslator .tr-fact > b{ color:var(--hud-page-txt); }
+#plgTranslator .tr-bar{ background:rgba(120,160,210,.14); }
+#plgTranslator .tr-bar > i{ background:linear-gradient(90deg,#0e7490,#22d3ee); }
+#plgTranslator .tr-barwrap > span{ color:var(--hud-page-muted); }
+#plgTranslator .tr-log{ background:var(--hud-panel); border-color:var(--hud-line); }
+#plgTranslator .tr-line > span{ color:var(--hud-page-muted); }
+
+/* ---- 存档备份 / 模组对齐 面板内专属 ---- */
+#plgBackup .empty-sm, #plgModalign .empty-sm{ color:var(--hud-page-muted); }
+#plgModalign .plg-tag{ color:var(--hud-page-muted); border-color:var(--hud-line); background:rgba(62,233,255,.08); }
