@@ -3122,3 +3122,120 @@ body.has-bg #page-settings .set-card{ background:var(--hud-panel2); }
 /* ---- 存档备份 / 模组对齐 面板内专属 ---- */
 #plgBackup .empty-sm, #plgModalign .empty-sm{ color:var(--hud-page-muted); }
 #plgModalign .plg-tag{ color:var(--hud-page-muted); border-color:var(--hud-line); background:rgba(62,233,255,.08); }
+
+
+/* ============================================================
+   深空控制台皮肤 —— 存档管理 / 种子手册 / 多实例会话（最后三页）
+   · 全部选择器带 #page-saves / #page-seeds / #page-sessions 前缀；
+   · .session-badge.running 绿 / .preparing 黄、存档「硬核」红都是功能状态色，原样保留；
+   · 背景图模式下卡片退回实色，与其余页同口径。
+   ============================================================ */
+#page-saves .page-head h2, #page-seeds .page-head h2, #page-sessions .page-head h2{
+  color:var(--hud-page-txt); letter-spacing:.4px;
+}
+#page-saves .page-head p, #page-seeds .page-head p, #page-sessions .page-head p{
+  color:var(--hud-page-muted); line-height:1.6;
+}
+#page-saves .page-head p b, #page-seeds .page-head p b, #page-sessions .page-head p b{
+  color:var(--hud-page-cyan); font-weight:600;
+}
+#page-saves .page-head .btn.ghost, #page-seeds .page-head .btn.ghost{
+  color:var(--hud-page-muted); border-color:var(--hud-line); background:rgba(62,233,255,.05);
+}
+#page-saves .page-head .btn.ghost:hover, #page-seeds .page-head .btn.ghost:hover{
+  color:var(--hud-page-cyan); border-color:rgba(62,233,255,.4);
+}
+#page-sessions .page-head .btn.primary{
+  background:linear-gradient(135deg, #0e7490, #0891b2); border:none; color:#eafbff;
+  box-shadow:0 4px 16px rgba(14,116,144,.32);
+}
+#page-sessions .page-head .btn.primary:hover{ box-shadow:0 4px 22px rgba(14,116,144,.52); }
+
+/* 存档管理 / 种子手册：卡片与列表 */
+#page-saves .saves-wrap > .card, #page-seeds .saves-wrap > .card{
+  background:var(--hud-panel2); border:1px solid var(--hud-line); border-radius:var(--r-md);
+  box-shadow:inset 0 1px 0 rgba(62,233,255,.07);
+}
+#page-saves .save-card, #page-seeds .save-card{
+  background:var(--hud-panel2); border-color:var(--hud-line);
+  transition:border-color .15s, transform .15s, background .15s;
+}
+#page-saves .save-card:hover, #page-seeds .save-card:hover{
+  border-color:rgba(62,233,255,.4); transform:translateY(-1px);
+}
+#page-saves .save-card.sel, #page-seeds .save-card.sel{
+  border-color:var(--hud-page-cyan); background:rgba(62,233,255,.08);
+  box-shadow:0 0 0 1px rgba(62,233,255,.25), 0 4px 18px rgba(14,116,144,.22);
+}
+#page-saves .save-thumb, #page-seeds .save-thumb{
+  background:var(--hud-panel); border:1px solid var(--hud-line); color:var(--hud-page-muted);
+}
+#page-saves .sc-main b, #page-seeds .sc-main b{ color:var(--hud-page-txt); }
+#page-saves .sc-main span, #page-seeds .sc-main span{ color:var(--hud-page-muted); }
+#page-saves .sc-acts .btn, #page-seeds .sc-acts .btn{
+  color:var(--hud-page-muted); border-color:var(--hud-line); background:rgba(62,233,255,.05);
+}
+#page-saves .sc-acts .btn:hover, #page-seeds .sc-acts .btn:hover{
+  color:var(--hud-page-cyan); border-color:rgba(62,233,255,.4);
+}
+#page-saves .empty-sm, #page-seeds .empty-sm, #page-sessions .empty-sm{ color:var(--hud-page-muted); }
+
+/* 存档地图预览 */
+#page-saves .map-box{ background:var(--hud-panel); border-color:var(--hud-line); }
+
+/* 种子手册：搜索 / 筛选 / 种子详情 */
+#page-seeds .filter-bar .searchbox{ background:var(--hud-panel2); border-color:var(--hud-line); }
+#page-seeds .filter-bar .searchbox input{ color:var(--hud-page-txt); }
+#page-seeds .filter-bar .searchbox input::placeholder{ color:var(--hud-page-muted); }
+#page-seeds .filter-bar .searchbox:focus-within{
+  border-color:var(--hud-page-cyan); box-shadow:0 0 0 2px rgba(62,233,255,.12);
+}
+#page-seeds .filter-bar select{
+  background:var(--hud-panel2); border-color:var(--hud-line); color:var(--hud-page-txt);
+}
+#page-seeds .filter-bar select:focus{
+  border-color:var(--hud-page-cyan); box-shadow:0 0 0 2px rgba(62,233,255,.12);
+}
+#page-seeds .seed-note-dot{ background:var(--hud-page-cyan); box-shadow:0 0 7px rgba(62,233,255,.6); }
+#page-seeds .seed-seed{
+  background:var(--hud-panel); border-color:var(--hud-line); color:var(--hud-page-cyan);
+}
+#page-seeds .seed-grid > div{ background:var(--hud-panel); border-color:var(--hud-line); }
+#page-seeds .seed-grid b{ color:var(--hud-page-muted); }
+#page-seeds .seed-grid span{ color:var(--hud-page-txt); }
+#page-seeds .seed-actions .btn.ghost{
+  color:var(--hud-page-muted); border-color:var(--hud-line); background:rgba(62,233,255,.05);
+}
+#page-seeds .seed-actions .btn.ghost:hover{
+  color:var(--hud-page-cyan); border-color:rgba(62,233,255,.4);
+}
+#page-seeds .seed-actions .btn.primary{
+  background:linear-gradient(135deg, #0e7490, #0891b2); border:none; color:#eafbff;
+  box-shadow:0 4px 16px rgba(14,116,144,.3);
+}
+
+/* 多实例会话：会话卡 / 日志窗 / 按钮 */
+#page-sessions .session-card{
+  background:var(--hud-panel2); border:1px solid var(--hud-line); border-radius:var(--r-md);
+  transition:border-color .18s ease, transform .18s ease;
+}
+#page-sessions .session-card:hover{ border-color:rgba(62,233,255,.4); transform:translateY(-1px); }
+#page-sessions .session-top b{ color:var(--hud-page-txt); }
+/* .session-badge.running 绿 / .preparing 黄是运行状态，原样保留 */
+#page-sessions .session-meta{ color:var(--hud-page-muted); }
+#page-sessions .session-term{
+  background:var(--hud-panel); border-color:var(--hud-line); color:var(--hud-page-muted);
+}
+#page-sessions .session-acts .btn.ghost{
+  color:var(--hud-page-muted); border-color:var(--hud-line); background:rgba(62,233,255,.05);
+}
+#page-sessions .session-acts .btn.ghost:hover{
+  color:var(--hud-page-cyan); border-color:rgba(62,233,255,.4);
+}
+
+/* 背景图模式：卡片退回实色，与其余页同口径 */
+body.has-bg #page-saves .save-card, body.has-bg #page-seeds .save-card,
+body.has-bg #page-saves .saves-wrap > .card, body.has-bg #page-seeds .saves-wrap > .card,
+body.has-bg #page-sessions .session-card{
+  background:var(--hud-panel2); backdrop-filter:none; -webkit-backdrop-filter:none;
+}
