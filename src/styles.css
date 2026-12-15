@@ -5,7 +5,10 @@
 :root{
   --bg0:#0b0d11; --bg1:#0f1218; --card:#151922; --card2:#1b202b;
   --line:rgba(255,255,255,.07); --line2:rgba(255,255,255,.12);
-  --tx:#e8ecf1; --tx2:#8d97a5; --tx3:#5c6673;
+  /* 文字层次四级：--tx（主）→ --tx1（次级标题）→ --tx2（辅助）→ --tx3（弱化）。
+     --tx1 必须在这里定义 —— 未定义的 var() 会让整条声明失效，文字会悄悄退回继承色。
+     浅色主题（body.light-bg）在下面同口径覆盖一版，别只改深色。 */
+  --tx:#e8ecf1; --tx1:#b9c2cd; --tx2:#8d97a5; --tx3:#5c6673;
   --acc:#10b981; --acc2:#34d399; --acc-dark:#059669;
   --acc-soft1:rgba(52,211,153,.18); --acc-soft2:rgba(13,148,136,.12); --acc-border:rgba(52,211,153,.25);
   --grad:linear-gradient(135deg,#34d399,#0d9488);
@@ -640,7 +643,9 @@ body.has-bg .ver-item:hover, body.has-bg .res-item:hover{ background:rgba(255,25
 
 /* --- 浅色背景（如白色）自动适配：深色文字 + 浅色卡片 --- */
 body.light-bg{
-  --tx:#1a1d23; --tx2:#59636f; --tx3:#8a94a0;
+  /* 浅色底（用户选的浅背景色）时 --bg0/--bg1 会被 JS 内联成浅色，面板变浅 → 文字整体转深。
+     --tx1 与 :root 同口径降一档，别漏 —— 漏了就和深色主题对不上。 */
+  --tx:#1a1d23; --tx1:#3b434e; --tx2:#59636f; --tx3:#8a94a0;
   --card:#ffffff; --card2:#eef1f5;
   --line:rgba(0,0,0,.09); --line2:rgba(0,0,0,.16);
   /* 浅色底上 accent 要加深，浅绿/浅色高亮在白底看不清 */
@@ -681,7 +686,7 @@ body.light-bg ::-webkit-scrollbar-thumb{ background:rgba(0,0,0,.18); border-radi
 body.light-bg input[type=text], body.light-bg input[type=number], body.light-bg select, body.light-bg input[type=password]{ color:var(--tx); }
 /* 浅色底 + 背景图：面板同样用实色（白底浅色主题下 --card 已是纯白，不再叠半透明白） */
 body.light-bg.has-bg .rail-btn:hover, body.light-bg.has-bg .radio-row:hover, body.light-bg.has-bg .ver-item:hover{ background:rgba(0,0,0,.06); }
-.rn-input{ background:var(--bg2); border:1px solid var(--line); border-radius:8px; color:var(--tx); padding:4px 10px; font-size:13.5px; width:240px; outline:none; }
+.rn-input{ background:var(--bg2, rgba(255,255,255,.03)); border:1px solid var(--line); border-radius:8px; color:var(--tx); padding:4px 10px; font-size:13.5px; width:240px; outline:none; }
 .rn-input:focus{ border-color:var(--acc); }
 .ver-row.mod-off .v-name{ opacity:.55; text-decoration:line-through; }
 /* 诊断页 */
@@ -1322,7 +1327,7 @@ body.light-bg .vsel-panel{ box-shadow:0 12px 32px rgba(0,0,0,.18); }
 .mrow-stat{ flex:1; min-width:0; font-size:12px; color:var(--tx2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 /* 挂起行的对比视图（PCL 的 ComparePanel）：旧版本 » 新状态 */
 .mrow-compare{ display:flex; align-items:center; gap:9px; min-width:0; }
-.mrow-compare .pold{ color:var(--tx2); background:var(--bg2); border:1px solid var(--line); border-radius:7px; padding:1px 9px; }
+.mrow-compare .pold{ color:var(--tx2); background:var(--bg2, rgba(255,255,255,.03)); border:1px solid var(--line); border-radius:7px; padding:1px 9px; }
 .mrow-compare .parr{ color:var(--tx3); font-size:13px; font-weight:700; line-height:1; transform:translateY(-1px); letter-spacing:-1px; }
 .mrow-compare .pto{ color:var(--acc); }
 .mrow-compare .pto.rm{ color:var(--danger); }
@@ -2143,6 +2148,20 @@ body.light-bg{
   --hud-page-txt:#e6eefc; --hud-page-muted:#93a6c2; --hud-page-cyan:#3ee9ff;
 }
 
+/* ---- 背景图模式（body.has-bg）：深空玻璃面板全部退回不透明实色 ----
+   个性化页的老约定是「面板实色」：背景换成图片后，半透明玻璃会把图透进卡片，
+   而正文色本来就是照深底调的（浅色文字压在浅色图片上 = 读不清）。
+   深空玻璃只在「没有背景图」的默认场景留着；底下各页的 has-bg 覆盖
+   （诊断 / 导入 / 设置 / 存档 / 种子 / 会话）本来就是这个意思，
+   这里在变量层一次改齐，免得只补了几页、其余页还透着。 */
+body.has-bg{
+  --hud-panel:#101a2c; --hud-panel2:#0c1424;
+}
+/* 浅色主题 + 背景图：面板同样要实色（这才是白底该配的实色，不是透明白） */
+body.light-bg.has-bg{
+  --hud-panel:#ffffff; --hud-panel2:#f4f8fc;
+}
+
 /* ---- 页面背景网格（只在主页 / 下载页铺） ---- */
 #page-home::before, #page-download::before{
   content:''; position:fixed; inset:76px 0 0 76px; pointer-events:none; z-index:0;
@@ -2699,7 +2718,11 @@ body.light-bg #page-account .acc-rig-wrap{ background:rgba(244,249,251,.9); }
    · 状态 class（.rail-btn.active / hover）保留语义，只换深空配色。
    ============================================================ */
 #rail{
-  background:linear-gradient(180deg, rgba(12,20,36,.96), rgba(8,14,24,.96));
+  /* 渐变之下垫一层不透明底色：原来只写 background 渐变，background-color 会算成
+     transparent —— 背景图模式（body.has-bg）下会把用户的图从侧栏透出来，
+     浅色主题下侧栏也不再是实色。个性化「面板实色」的老约定，两边都得守住。 */
+  background-color:#0c1424;
+  background-image:linear-gradient(180deg, rgba(12,20,36,.96), rgba(8,14,24,.96));
   border-right:1px solid rgba(62,233,255,.16);
   box-shadow:inset -1px 0 0 rgba(62,233,255,.05), 4px 0 20px rgba(0,0,0,.18);
 }
@@ -2743,7 +2766,9 @@ body.light-bg #page-account .acc-rig-wrap{ background:rgba(244,249,251,.9); }
    · 窗口按钮的尺寸/位置/drag 区/事件全不动，只换配色与 hover 辉光。
    ============================================================ */
 #titlebar{
-  background:linear-gradient(180deg, rgba(14,22,38,.98), rgba(9,15,26,.98));
+  /* 同 #rail：渐变底下垫不透明底色，背景图模式不透图 */
+  background-color:#0e1626;
+  background-image:linear-gradient(180deg, rgba(14,22,38,.98), rgba(9,15,26,.98));
   border-bottom:1px solid rgba(62,233,255,.18);
   box-shadow:inset 0 -1px 0 rgba(62,233,255,.05);
 }

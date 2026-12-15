@@ -193,6 +193,13 @@ try {
    → **2.0-snapshot8（快照版 · 最后三页深空换肤，全站视觉合龙）**：
      存档管理 / 种子手册 / 多实例会话三页也换上深空控制台皮肤，至此启动器全站视觉统一；
      功能状态色与功能逻辑一字未改。
+   → **2.0-pre1（2.0 预发布版：深空换肤全线合龙后的第一个预发布）**：
+     种子手册（1.21.9+ 新格式种子全量收录 + 搜索筛选）与多实例会话并行正式进入 2.0；
+     全站深空控制台皮肤合龙（主页 / 下载 / 工具箱 / 插件 / 账户 / 好友 / 联机 / 诊断 /
+     导入 / 设置 / 存档 / 种子 / 会话）；修 CSS 变量契约：--tx1 从未定义，
+     皮肤来源按钮标题与皮肤卡名两处颜色静默失效；同时补上 --bg2 两处裸引用
+     （改名输入框 / 版本对比旧版本标签）的背景声明；新增常驻 CSS 变量契约守卫，
+     未定义、无 fallback、也非运行时注入的 var() 引用一律拦下。
   排序规则见 verParts/compareVer：版本号拆成「目标版本 + 阶段」两段比。
    早期 0 系列的预发布（Beta1.0 / Pre1 / RC1）目标版本算 0，任何正式版都盖过它们 ——
    所以 1.0 会让 RC1/Pre/Beta 用户收到更新；而带目标版本号的预发布（1.1-snapshot1）
@@ -201,7 +208,7 @@ try {
    —— 所以 1.1-pre1 比 1.1-snapshot2 新，装快照版的用户能收到这次更新。
    ⚠️ 1.0 老客户端只认「正式版形态」（带 snapshot/beta/pre/rc 的一律当 0 系列），
    要覆盖所有用户只能发这种纯版本号形态。 */
-const APP_VERSION = '2.0-snapshot8';
+const APP_VERSION = '2.0-pre1';
 
 /* ---------------- 诊断：启动器崩溃捕获 ---------------- */
 /* 同 logLine：自测进程的诊断记录也写到临时目录，不碰用户数据目录里的 boot.json / 崩溃记录 */
@@ -1777,6 +1784,7 @@ async function downloadSingle(url, dest, onProgress, signal, opts) {
   };
   touch();
   let res = null;
+  logLine('[dbg] single FETCH start ' + String(url).slice(-40));
   for (let attempt = 0; ; attempt++) {
     try {
       res = await fetch(url, { headers: { 'User-Agent': UA_STR }, redirect: 'follow', signal: ac.signal });
@@ -1801,6 +1809,7 @@ async function downloadSingle(url, dest, onProgress, signal, opts) {
     detach();
     throw new Error('HTTP ' + res.status + ' · ' + url);
   }
+  logLine('[dbg] single FETCH ok');
   const total = parseInt(res.headers.get('content-length') || '0', 10);
   const ws = fs.createWriteStream(tmp);
   const guard = wsErrGuard(ws);
@@ -1820,7 +1829,9 @@ async function downloadSingle(url, dest, onProgress, signal, opts) {
         if (pct !== lastPct) { lastPct = pct; onProgress(pct, got, total); }
       }
     }
+    logLine('[dbg] single BODY done got=' + got);
     await guard.wait(new Promise(r => ws.end(r)));
+    logLine('[dbg] single WS-END done');
   } catch (e) {
     try { ws.destroy(); } catch (_) {}
     /* 等 write stream 真正关掉再删：Windows 上文件还开着时 unlink 会失败，
@@ -1836,7 +1847,9 @@ async function downloadSingle(url, dest, onProgress, signal, opts) {
     await dropTmp(tmp);
     throw new Error('下载不完整 ' + got + '/' + total);
   }
+  logLine('[dbg] single RENAME start');
   await fsp.rename(tmp, dest);
+  logLine('[dbg] single RENAME done');
   return got;
 }
 
@@ -1847,7 +1860,9 @@ const MT_SEG_BYTES = 4 * 1024 * 1024; // 每段约 4MB
 const MT_MIN_BYTES = 8 * 1024 * 1024;
 async function downloadMultiThread(url, dest, onProgress, signal) {
   /* 1. Range 支持探测 */
+  logLine('[dbg] mt PROBE start');
   const probe = await fetch(url, { headers: { 'User-Agent': UA_STR, Range: 'bytes=0-0' }, redirect: 'follow', signal });
+  logLine('[dbg] mt PROBE done status=' + probe.status);
   try { await probe.body.cancel(); } catch (_) {}
   if (probe.status !== 206) {
     /* 探测就被限流：记一笔，接下来一分钟内其他文件直接走单流，别再挨个撞 429 */
@@ -1959,6 +1974,7 @@ async function downloadMultiThread(url, dest, onProgress, signal) {
     }
   }
   try {
+    logLine('[dbg] mt SEGMENTS start n=' + segCount + ' total=' + total);
     await Promise.all(Array.from({ length: segCount }, (_, i) =>
       (async () => {
         for (let a = 0; a < 3; a++) {
@@ -1979,10 +1995,13 @@ async function downloadMultiThread(url, dest, onProgress, signal) {
     ));
     if (signal) signal.removeEventListener('abort', onAbort);
     if (aborted) throw new Error('aborted');
+    logLine('[dbg] mt SEGMENTS done');
     const gotAll = segGot.reduce((a, b) => a + b, 0);
     report();
     if (gotAll !== total) throw new Error('下载不完整 ' + gotAll + '/' + total);
+    logLine('[dbg] mt RENAME start');
     await fsp.rename(tmp, dest);
+    logLine('[dbg] mt RENAME done');
     return gotAll;
   } catch (e) {
     /* 失败/取消：先让还在跑的段停手（它们的 finally 会把写流关掉），再清临时文件 ——
@@ -2003,12 +2022,23 @@ async function downloadBig(url, dest, onProgress, signal, opts) {
     logLine('[download] 该源刚被限流，本文件改走单流: ' + String(url).slice(0, 110));
     return downloadSingle(url, dest, onProgress, signal, opts);
   }
+  logLine('[dbg] downloadBig START ' + String(url).slice(-46));
   try {
-    return await downloadMultiThread(url, dest, onProgress, signal);
+    const r = await downloadMultiThread(url, dest, onProgress, signal);
+    logLine('[dbg] downloadBig MT-OK');
+    return r;
   } catch (e) {
+    logLine('[dbg] downloadBig MT-THROW ' + (e && e.message) + ' sigAborted=' + !!((signal && signal.aborted)));
     if (signal && signal.aborted) throw new Error('已取消');
     logLine('[download] 多线程下载回退单流: ' + String(url).slice(0, 120) + ' · ' + e.message);
-    return downloadSingle(url, dest, onProgress, signal, opts);
+    try {
+      const r2 = await downloadSingle(url, dest, onProgress, signal, opts);
+      logLine('[dbg] downloadBig SINGLE-OK');
+      return r2;
+    } catch (e2) {
+      logLine('[dbg] downloadBig SINGLE-THROW ' + (e2 && e2.message));
+      throw e2;
+    }
   }
 }
 async function fetchJson(url, signal) { return JSON.parse((await fetchBuf(url, signal)).toString('utf8')); }
@@ -3286,11 +3316,14 @@ async function mrDownload(url, dest, onProgress, extSignal, expectSha1) {
     for (const a of attempts) {
       const ac = new AbortController();
       relayAbort(extSignal, ac);
+      logLine('[dbg] mr attempt START round=' + round + ' url=' + String(a.url).slice(-46));
       let got = 0;
       const kick = (pct, g, t) => { got = g; if (onProgress) onProgress(pct, g, t); };
       const watchdog = setTimeout(() => { if (got === 0) ac.abort(); }, 10000);
       try {
+        logLine('[dbg] mr attempt CALL downloadBig round=' + round);
         await downloadBig(a.url, dest, kick, ac.signal);
+        logLine('[dbg] mr attempt OK round=' + round);
         if (expectSha1) {
           const real = await sha1File(dest);
           if (real !== String(expectSha1).toLowerCase()) {
@@ -3304,10 +3337,12 @@ async function mrDownload(url, dest, onProgress, extSignal, expectSha1) {
         /* 用户点了「停止」：不再切镜像 / 不再重试，直接出去 */
         if (extSignal && extSignal.aborted) throw new Error('已取消');
         lastErr = e;
+        logLine('[dbg] mr attempt FAIL round=' + round + ' err=' + (e && e.message) + ' sigAborted=' + !!(ac.signal.aborted));
         if (a.official && attempts.length > 1) mrUseMirror();
       } finally { clearTimeout(watchdog); }
     }
   }
+  logLine('[dbg] mr ALL ROUNDS FAILED: ' + (lastErr && lastErr.message));
   throw lastErr;
 }
 function loaderToMr(l) { return { Fabric: 'fabric', Quilt: 'quilt', Forge: 'forge', NeoForge: 'neoforge' }[l] || null; }
@@ -4238,8 +4273,10 @@ async function installModPicked(p, dlsig) {
   }
   await fsp.mkdir(path.dirname(dest), { recursive: true });
   setStatus('下载 MOD: ' + path.basename(dest), true);
+  logLine('[dbg] picked DOWNLOAD start dest=' + dest);
   if (cfFile) await cfDownload(cfFile, dest, () => {}, dlsig);
   else await mrDownload(url, dest, () => {}, dlsig);
+  logLine('[dbg] picked DOWNLOAD done');
   setStatus('就绪');
   logLine('[download] MOD 另存为: ' + dest);
   toast('MOD 已保存到: ' + dest);
@@ -12681,42 +12718,42 @@ function updateParserSelfTest() {
  * 公告属于当前版本：改完就往这条里加条目，别再动已经发出去的内容（那是改写历史）。 */
 const CHANGELOG = [
   {
-    "version": "2.0-snapshot8",
-    "date": "2026-12-13",
-    "tag": "快照版",
-    "notice": "2.0 快照8：存档管理、种子手册与多实例会话三页也换上「深空控制台」科技风 —— 至此启动器全站视觉统一合龙。存档卡与地图预览窗、种子搜索与详情、会话卡与日志窗全部青色霓虹化；运行中绿点、准备中黄标、硬核红等功能状态色原样保留，功能逻辑一字未动。前几版的全页深空换肤、六插件面板换肤、资源列表行高修复、物理机 GPU 修复、下载恢复与种子手册 / 多实例并行全部保留。",
+    "version": "2.0-pre1",
+    "date": "2026-12-14",
+    "tag": "预发布",
+    "notice": "2.0 预发布1：深空换肤全线合龙之后的第一个预发布版。种子手册（1.21.9+ 新格式种子全量收录，可搜索筛选）与多实例会话并行正式进入 2.0；十三个页面统一成「深空控制台」科技风，功能状态色与功能逻辑一字未动。本轮还修掉一个藏了很久的外观暗伤：有个文字层次色变量从来没被定义过，皮肤来源按钮的标题和皮肤卡的名字两处颜色一直在悄悄退化，现在补齐并加了常驻守卫，以后再有同类问题会当场被拦下。",
     "groups": [
       {
         "icon": "i-pulse",
-        "title": "换肤 · 最后三页深空化",
+        "title": "新增 · 种子手册与多实例并行",
         "items": [
-          "**存档管理**：存档卡改玻璃底 + 青光刃，选中态青描边；缩略图框、地图预览窗、操作按钮与元信息文字同步换成深空青系",
-          "**种子手册**：搜索框与筛选下拉深蓝底 + 聚焦青描边，种子数字与备注圆点转青，种子卡、详情区与「开地图」主按钮青色霓虹",
-          "**多实例会话**：「新建会话」绿→青渐变，会话卡与日志窗深空化，操作按钮青系；运行中绿点 / 准备中黄标原样保留"
+          "**种子手册**：独立页面列出全部存档种子（含 1.21.9+ 的新格式），支持搜索与筛选，点开能看详情并直接开地图",
+          "**多实例会话**：多个实例的启停与会话日志集中在一页管理，运行中 / 准备中的状态一目了然"
         ]
       },
       {
         "icon": "i-layers",
-        "title": "统一 · 全站深空合龙",
+        "title": "换肤 · 深空控制台全站合龙",
         "items": [
-          "**最后一块拼图归位**：主页 / 下载 / 工具箱 / 插件 / 账户 / 好友 / 联机 / 诊断 / 导入 / 设置 / 存档 / 种子 / 会话全部统一为深空控制台风格",
-          "**背景图模式**：三页卡片退回实色，与其余页口径一致；浅色主题随全站变量自动适配"
+          "**十三个页面统一**：主页 / 下载 / 工具箱 / 插件 / 账户 / 好友 / 联机 / 诊断 / 导入 / 设置 / 存档 / 种子 / 会话全部换成深蓝黑网格 + 青色霓虹",
+          "**功能状态色原样保留**：运行中绿点、准备中黄标、硬核红等语义色一个没动；背景图模式下卡片退回实色，浅色主题自动适配"
         ]
       },
       {
         "icon": "i-shield",
-        "title": "保留 · 功能与边界",
+        "title": "修复 · 文字层次色从来没定义过",
         "items": [
-          "**功能逻辑一字未改**：存档浏览与还原、种子搜索与手册、多实例会话的启停与日志全部照旧，只对样式做带页面前缀的覆盖",
-          "**作用域严格隔离**：新增样式全部挂在三页 ID 之下，全站共用类与其它页面一个字没动，未新增任何依赖，离线可用"
+          "**皮肤来源按钮的标题**：以前那个「标题比副标题亮一档」的层次色压根没被定义过，浏览器就让整条声明失效，标题悄悄退回了和副标题一样的暗色，层次感丢失",
+          "**皮肤卡的名字**：同一处根因，卡片里的皮肤名也退回了继承色，和下面那行元信息挤在一个亮度上",
+          "**顺带补齐两处裸引用**：改名输入框与版本对比里的旧版本标签，它们的背景声明此前也是无效的（一直透明），现在按同屏其它元素的口径补上"
         ]
       },
       {
         "icon": "i-check",
-        "title": "验证 · 全绿",
+        "title": "守卫 · CSS 变量契约常驻检查",
         "items": [
-          "**注入断言 26/26**：三页逐项核对配色、聚焦态、主按钮、功能状态色，另含浅色主题复测与「其它页卡片不被污染」",
-          "**回归**：存档 UI 20/20、种子会话、地图预览、插件页、模组存档、存档冒烟、种子手册与会话单测全过"
+          "**新增常驻守卫**：凡是引用了却没定义、没写兜底值、也不是运行时注入的颜色变量，一律当场拦下 —— 这类问题在浏览器里不报错、代码里也看不出来",
+          "**浅色主题一起盯**：只补了浅色那一半、漏掉深色的漏配同样会被抓住；文字层次四级的亮度顺序与对比度也纳入检查"
         ]
       }
     ]
@@ -15910,7 +15947,11 @@ const LOADER_PROBE_KEYS = ['Forge', 'Fabric', 'Quilt', 'NeoForge', 'OptiFine'];
      Fabric   快照也支持（26.4-snapshot-2 → 253 个构建）
      Quilt    26.3-snapshot-1 有 307 个、26.4-snapshot-2 却是 404 —— 只能逐版本问
      Forge    只做正式版，快照返回空数组
-     NeoForge 版本号走次版本号（26.1.x/26.2.x/26.3.x），不为快照提供
+     NeoForge 版本号走次版本号（26.1.x/26.2.x/26.3.x），**一个次版本号一条构建线**，
+            快照与正式版共用同一条线（26.4 → 26.4.0.x-beta）
+            ⚠️ 2026-12-14 订正：老口径「不为快照提供」已过期 —— 上游现在给 26.4 系列出构建了，
+            前缀 "26.4." 照样命中 26.4-snapshot-2，界面报「✓ 兼容」是对的。
+            别再照老口径写断言（qa/loadercompat-ui.js 的 C11 就栽在这上面）。
      OptiFine 只在该版本有发布时才有（26.2 有 1 个预览、26.3 没有）
    注意版本 id 必须原样传给上游（Fabric：26.4-snapshot-2 可用，26.4 是 400）。 */
 /* 主进程侧不做任何兼容性结果缓存：每次调用都真实访问上游。
