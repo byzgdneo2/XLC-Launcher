@@ -1124,8 +1124,82 @@ async function refreshMemHint() {
     if (gh) gh.textContent = '用「设置 → 性能与目录」里的内存设置（当前 ' +
       (S.config.memAuto !== false ? '智能分配' : (S.config.mem || 4) + ' GB') + '）';
     $('#memVal').textContent = ($('#setMem').value || 4) + ' GB';   /* 上限收紧后同步设置页的显示 */
+    refreshGsPresets(m);   /* 四张性能预设卡的区间与解释文案跟着同一份 sysMem 结果刷新 */
   } catch (_) {}
 }
+/* ---- 游戏设置页 · 一键性能预设（低配续航 / 均衡推荐 / 高帧畅玩 / 大型整合包）----
+   四张卡放在内存分配与 JVM 参数之上，按本机物理内存算出「xxGB 内存电脑建议 a–bGB」。
+   点击才算显式授权：一键填入推荐内存（切到自定义档）与该档 JVM 参数；
+   背景刷新 / 换实例只更新解释文案，绝不覆盖 #gsJvm 与手填内存；
+   用户手改内存或 JVM 立刻退出预设态，手填内容永远优先。 */
+const GS_PRESETS = [
+  { id: 'eco', name: '低配续航', loRatio: 0.25, loMin: 1, loMax: 2, hiAdd: 1,
+    jvm: '-XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:+DisableExplicitGC' },
+  { id: 'balanced', name: '均衡推荐', loRatio: 0.40, loMin: 2, loMax: 8, hiAdd: 1,
+    jvm: '-XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:+UnlockExperimentalVMOptions -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:+DisableExplicitGC' },
+  { id: 'fps', name: '高帧畅玩', loRatio: 0.55, loMin: 3, loMax: 12, hiAdd: 2,
+    jvm: '-XX:+UseG1GC -XX:MaxGCPauseMillis=50 -XX:+UnlockExperimentalVMOptions -XX:G1NewSizePercent=40 -XX:G1MaxNewSizePercent=50 -XX:+DisableExplicitGC' },
+  { id: 'modpack', name: '大型整合包', loRatio: 0.70, loMin: 4, loMax: 20, hiAdd: 2,
+    jvm: '-XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:+UnlockExperimentalVMOptions -XX:G1HeapRegionSize=16M -XX:G1ReservePercent=20 -XX:InitiatingHeapOccupancyPercent=30 -XX:+DisableExplicitGC' }
+];
+let gsActivePreset = '';
+let gsPresetTotalGB = 0;
+/* 纯函数：按物理内存算建议区间 {lo, hi, fill}，至少给系统留 1GB（不超出滑块上限） */
+function gsPresetBand(p, totalGB) {
+  const t = Math.max(2, Math.floor(Number(totalGB) || 8));
+  const cap = Math.max(1, t - 1);
+  const clampI = (v) => Math.max(1, Math.min(cap, Math.round(v)));
+  const lo = clampI(Math.max(p.loMin, Math.min(p.loMax, t * p.loRatio)));
+  const hi = clampI(lo + p.hiAdd);
+  return { lo, hi, fill: lo };
+}
+function gsPresetNote(txt) {
+  const el = $('#gsPresetNow'); if (el) el.textContent = txt;
+}
+function gsPresetClear(txt) {
+  gsActivePreset = '';
+  $$('#gsPresetGrid .gs-preset').forEach(b => b.classList.remove('active'));
+  const cb = $('#btnGsPresetCustom'); if (cb) cb.classList.add('active');
+  gsPresetNote(txt || '自定义：沿用你手填的内存与 JVM 参数，不会被预设自动覆盖');
+}
+/* 只更新四张卡的区间与解释文案，不碰任何输入框 —— info 来自 refreshMemHint 的同一次 sysMem 调用 */
+function refreshGsPresets(info) {
+  gsPresetTotalGB = (info && info.totalGB) || gsPresetTotalGB || 8;
+  const t = Math.round(gsPresetTotalGB);
+  GS_PRESETS.forEach(p => {
+    const b = gsPresetBand(p, gsPresetTotalGB);
+    const band = $('[data-gs-band="' + p.id + '"]');
+    const desc = $('[data-gs-desc="' + p.id + '"]');
+    if (band) band.textContent = b.lo + '–' + b.hi + ' GB';
+    if (desc) desc.textContent = t + 'GB 内存电脑建议 ' + b.lo + '–' + b.hi + 'GB';
+  });
+  if (gsActivePreset) {
+    const p = GS_PRESETS.find(x => x.id === gsActivePreset);
+    if (p) gsPresetNote('已套用「' + p.name + '」：点「保存游戏设置」后生效；手改内存或 JVM 会退出预设态');
+  }
+}
+function applyGsPreset(id) {
+  const p = GS_PRESETS.find(x => x.id === id);
+  if (!p) return;
+  const b = gsPresetBand(p, gsPresetTotalGB || 8);
+  /* 显式点击才填入：内存切到「自定义」档并写入推荐值，同时填入该档 JVM 参数 */
+  setRamType(1, b.fill);
+  const mv = $('#gsMemVal'); if (mv) mv.textContent = b.fill + ' GB';
+  showMemNow();
+  $('#gsJvm').value = p.jvm;
+  gsActivePreset = p.id;
+  $$('#gsPresetGrid .gs-preset').forEach(btn => btn.classList.toggle('active', btn.dataset.gsPreset === p.id));
+  const cb = $('#btnGsPresetCustom'); if (cb) cb.classList.remove('active');
+  gsPresetNote('已套用「' + p.name + '」：内存 ' + b.fill + ' GB + 推荐 JVM 参数，点「保存游戏设置」后生效');
+  toast('已套用「' + p.name + '」：' + b.fill + ' GB 内存 + 推荐 JVM 参数');
+}
+/* 预设卡 / 「自定义」按钮 / 手填输入：手改优先，不强制覆盖 */
+$$('#gsPresetGrid .gs-preset').forEach(btn => btn.addEventListener('click', () => applyGsPreset(btn.dataset.gsPreset)));
+$('#btnGsPresetCustom').addEventListener('click', () => gsPresetClear());
+$('#gsJvm').addEventListener('input', () => { if (gsActivePreset) gsPresetClear(); });
+$('#gsMem').addEventListener('input', () => { if (gsActivePreset) gsPresetClear(); });
+$$('input[name=gsRamType]').forEach(r => r.addEventListener('change', () => { if (gsActivePreset) gsPresetClear(); }));
+
 function updateStatusBarRight() {
   $('#stRight').textContent = (S.config ? (S.config.source === 'official' ? '官方源' : S.config.source === 'custom' ? '自定义镜像' : 'BMCLAPI 镜像') : '—') +
     ' · Java ' + (S.javaMajor || '?') + ' · 内存 ' + (S.config ? S.config.mem : 4) + ' GB';
@@ -4703,6 +4777,7 @@ function fillVersionCard(r) {
     setRamType(2);
     $('#gsJavaNow').textContent = '先选「默认启动实例」';
     $('#gsMemNow').textContent = '先选「默认启动实例」';
+    gsPresetClear('先选「默认启动实例」，再挑性能预设');
     gsFilledVer = null;
     return;
   }
@@ -4725,6 +4800,8 @@ function fillVersionCard(r) {
     $('#gsJavaMode').value = st.javaMode || 'auto';
     setJavaModeRows(st.javaMode || 'auto');
     fillJavaSelect(st.javaPath || '');
+    /* 切换实例 = 载入另一套已存的设置，不沿用上一个实例的预设高亮 */
+    gsPresetClear();
   }
   showJavaNow();
   showMemNow();

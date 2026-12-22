@@ -826,6 +826,36 @@
             <p class="hint">窗口标题按启动参数传给客户端，<b>原版客户端在较新版本上已经不认这个参数</b>（装了「自定义窗口标题」这类 Mod 才一定生效），填了不会影响启动。<br>Java 没特殊需求就留「自动选择」：按这个版本要的大版本挑，本机没有会自动下载安装；手动指定后即使大版本不合适也按你指定的启动（只提示不拦）。</p>
           </div>
 
+          <!-- 一键性能预设：放在内存分配与 JVM 参数之上，先挑档位再落到下面的具体输入 -->
+          <div class="card set-card" id="gsPresetCard">
+            <h3><svg class="ic sm"><use href="#i-zap"/></svg> 一键性能预设
+              <button class="btn ghost gs-preset-custom active" id="btnGsPresetCustom" type="button">自定义</button>
+            </h3>
+            <div class="gs-preset-grid" id="gsPresetGrid">
+              <button class="gs-preset" type="button" data-gs-preset="eco">
+                <b class="gs-preset-name">低配续航</b>
+                <span class="gs-preset-band" data-gs-band="eco">—</span>
+                <span class="gs-preset-desc" data-gs-desc="eco">按本机内存计算…</span>
+              </button>
+              <button class="gs-preset" type="button" data-gs-preset="balanced">
+                <b class="gs-preset-name">均衡推荐</b>
+                <span class="gs-preset-band" data-gs-band="balanced">—</span>
+                <span class="gs-preset-desc" data-gs-desc="balanced">按本机内存计算…</span>
+              </button>
+              <button class="gs-preset" type="button" data-gs-preset="fps">
+                <b class="gs-preset-name">高帧畅玩</b>
+                <span class="gs-preset-band" data-gs-band="fps">—</span>
+                <span class="gs-preset-desc" data-gs-desc="fps">按本机内存计算…</span>
+              </button>
+              <button class="gs-preset" type="button" data-gs-preset="modpack">
+                <b class="gs-preset-name">大型整合包</b>
+                <span class="gs-preset-band" data-gs-band="modpack">—</span>
+                <span class="gs-preset-desc" data-gs-desc="modpack">按本机内存计算…</span>
+              </button>
+            </div>
+            <div class="path-line" id="gsPresetNow">点一张卡片，一键填入推荐内存与 JVM 参数；手填内容不会被自动覆盖</div>
+          </div>
+
           <div class="card set-card">
             <h3><svg class="ic sm"><use href="#i-cpu"/></svg> 内存分配</h3>
             <label class="radio-row">

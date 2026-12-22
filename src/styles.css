@@ -3264,3 +3264,28 @@ body.has-bg #page-saves .saves-wrap > .card, body.has-bg #page-seeds .saves-wrap
 body.has-bg #page-sessions .session-card{
   background:var(--hud-panel2); backdrop-filter:none; -webkit-backdrop-filter:none;
 }
+
+/* ---- 游戏设置页 · 一键性能预设（全站共用类一律带 #page-gsettings 前缀） ---- */
+#page-gsettings .gs-preset-custom{ margin-left:auto; padding:4px 10px; font-size:12px; }
+#page-gsettings .gs-preset-custom.active{ border-color:var(--acc); color:var(--acc2); }
+#page-gsettings .gs-preset-grid{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+#page-gsettings .gs-preset{
+  display:flex; flex-direction:column; align-items:flex-start; gap:6px;
+  padding:12px 13px; border:1px solid var(--line2); border-radius:var(--r-md);
+  background:var(--card2); color:var(--tx); text-align:left; cursor:pointer;
+  transition:border-color .16s, background .16s, transform .16s;
+}
+#page-gsettings .gs-preset:hover{ border-color:var(--acc-border); transform:translateY(-1px); }
+#page-gsettings .gs-preset.active{ border-color:var(--acc); background:var(--acc-soft1); }
+#page-gsettings .gs-preset-name{ font-size:13px; font-weight:600; color:var(--tx); }
+#page-gsettings .gs-preset-band{ font-size:18px; font-weight:700; color:var(--acc2); font-family:var(--mono); }
+#page-gsettings .gs-preset-desc{ font-size:11.5px; color:var(--tx2); line-height:1.45; }
+#page-gsettings .gs-preset.active .gs-preset-name,
+#page-gsettings .gs-preset.active .gs-preset-band{ color:var(--acc2); }
+/* 背景图模式：预设卡退回实色，与全站面板实色约定一致 */
+body.has-bg #page-gsettings .gs-preset{ background:#101a2c; border-color:var(--hud-line); }
+body.has-bg #page-gsettings .gs-preset.active{ background:#12283a; border-color:var(--hud-cyan); }
+body.has-bg #page-gsettings .gs-preset-band{ color:var(--hud-cyan); }
+body.light-bg #page-gsettings .gs-preset{ background:#f4f7fb; }
+body.light-bg #page-gsettings .gs-preset.active{ background:var(--acc-soft1); }
+@media (max-width:1100px){ #page-gsettings .gs-preset-grid{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
