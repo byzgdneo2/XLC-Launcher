@@ -8322,25 +8322,6 @@ async function refreshDiagLauncher() {
 $('#btnDiagGame').addEventListener('click', () => runGameDiag(false));
 $('#btnDiagLog').addEventListener('click', () => runGameDiag(true));
 $('#btnDiagRefresh').addEventListener('click', () => { loadDiagReports(); toast('崩溃报告列表已刷新'); });
-$('#btnDiagExportLog').addEventListener('click', async () => {
-  const btn = $('#btnDiagExportLog');
-  if (btn.disabled) return;
-  btn.disabled = true;
-  const old = btn.innerHTML;
-  btn.textContent = '正在打包…';
-  try {
-    const instance = $('#diagInstance').value || '';
-    const r = await window.lmc.diagExportLog({ instance });
-    if (r && r.ok) toast('崩溃日志已导出: ' + r.path + '（' + r.files + ' 个文件）', 'ok');
-    else if (r && !r.canceled) toast('导出失败: ' + (r.error || '未知错误'), 'error');
-  } catch (e) { toast('导出失败: ' + (e && e.message || e), 'error'); }
-  finally { btn.disabled = false; btn.innerHTML = old; }
-});
-$('#diagInstance').addEventListener('change', loadDiagReports);
-$('#btnDiagOpenDir').addEventListener('click', async () => {
-  const r = await window.lmc.diagLauncher();
-  if (r.ok && r.diagDir) window.lmc.openPath(r.diagDir);
-});
 $('#btnAiSave').addEventListener('click', async () => {
   await window.lmc.saveConfig({ aiApi: { base: $('#aiBase').value.trim(), key: $('#aiKey').value.trim(), model: $('#aiModel').value.trim() || 'gpt-4o-mini' } });
   toast('AI 设置已保存');

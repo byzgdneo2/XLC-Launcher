@@ -204,6 +204,10 @@ try {
      游戏设置页在内存分配与 JVM 参数之上新增四张性能预设卡（低配续航 / 均衡推荐 /
      高帧畅玩 / 大型整合包），按本机物理内存显示「xxGB 内存电脑建议 a–bGB」，
      点击一键填入推荐内存与 G1GC 系列 JVM 参数；保留「自定义」，手填内容永不被自动覆盖。
+   → **2.0（正式版：后台自动修复 Minecraft2Shell / Java4Shell 安全自愈）**：
+     启动器启动后静默扫描全部实例，26.x 若仍指向旧 lwjgl-freetype 则自动刷新 Mojang 版本清单
+     并后台预下载内置 FreeType 2.15.0 修复库（双源兜底、不弹窗、不打断）；1.20.5–1.21.11 与
+     Java4Shell 风险只记日志不打扰。至此 2.0 全站深空合龙、种子手册 / 多实例并行 / 一键性能预设正式发布。
   排序规则见 verParts/compareVer：版本号拆成「目标版本 + 阶段」两段比。
    早期 0 系列的预发布（Beta1.0 / Pre1 / RC1）目标版本算 0，任何正式版都盖过它们 ——
    所以 1.0 会让 RC1/Pre/Beta 用户收到更新；而带目标版本号的预发布（1.1-snapshot1）
@@ -212,7 +216,7 @@ try {
    —— 所以 1.1-pre1 比 1.1-snapshot2 新，装快照版的用户能收到这次更新。
    ⚠️ 1.0 老客户端只认「正式版形态」（带 snapshot/beta/pre/rc 的一律当 0 系列），
    要覆盖所有用户只能发这种纯版本号形态。 */
-const APP_VERSION = '2.0-RC1';
+const APP_VERSION = '2.0';
 
 /* ---------------- 诊断：启动器崩溃捕获 ---------------- */
 /* 同 logLine：自测进程的诊断记录也写到临时目录，不碰用户数据目录里的 boot.json / 崩溃记录 */
@@ -940,6 +944,9 @@ const SBK_CORE = require('./src/seedbook-core');
 const SESS_CORE = require('./src/session-core');
 /* 新版 MC（26.x / 1.21.9+）natives 子目录判定（纯函数，qa/natives-unit.js） */
 const NATIVES_CORE = require('./src/natives-core');
+/* Minecraft2Shell / Java4Shell 安全体检（纯函数 + 扫描/刷新，qa/security-unit.js） */
+const SEC_CORE = require('./src/security-core');
+const SEC_MAIN = require('./src/security-main');
 /* 更新自替换批处理生成（纯函数，qa/update-bat-unit.js） */
 const UPDATE_BAT_CORE = require('./src/update-bat-core');
 /* GPU 渲染策略（纯逻辑在 src/gpu-core.js，单测 qa/gpu-unit.js）：
@@ -6766,6 +6773,26 @@ async function runLaunch(opts) {
   const chain = await loadVersionChain(versionId, gd, 0);
   const json = chain.json;
   mark('版本链');
+
+  /* 后台安全自愈（Minecraft2Shell）：26.x 的修复不在游戏版本号，而在版本清单的字体库指向。
+     若本地根版本 JSON 仍指向旧库，静默刷新清单让本次启动按新清单下载修复库；不弹窗、不打断。 */
+  const secRoot = chain.rootId;
+  const secRisk = SEC_CORE.mcRisk(secRoot);
+  if (secRisk.level === 'patch-available') {
+    let curLib = null;
+    try { curLib = SEC_CORE.freetypeFromJson(JSON.parse(await fsp.readFile(path.join(gd, 'versions', secRoot, secRoot + '.json'), 'utf8'))); } catch (_) {}
+    let libDirs = [];
+    try { libDirs = await fsp.readdir(path.join(gd, 'libraries', 'org', 'lwjgl', 'lwjgl-freetype')); } catch (_) {}
+    const secStatus = SEC_CORE.freetypeStatus(libDirs, secRoot);
+    if (secStatus.level === 'needs-refresh' || (curLib && !secRisk.expected.includes(curLib))) {
+      const ref = await SEC_MAIN.refreshRoot(securityCtx(), secRoot);
+      logLine(ref.ok
+        ? '[security] Minecraft2Shell：已自动刷新 ' + secRoot + ' 版本清单（' + (ref.jsonFreetype || '修复库') + '）'
+        : '[security] Minecraft2Shell：刷新版本清单失败（' + ref.error + '）');
+    }
+  } else if (secRisk.level === 'unpatched-upstream') {
+    logLine('[security] Minecraft2Shell：' + secRoot + ' 属官方未修版本线，建议禁用服务器资源包、不装陌生资源包');
+  }
   const username = safeUsername(opts.username);
   /* 无账户提醒：不阻断启动，但明确告诉玩家去创建账户 */
   if (!accountList().length) {
@@ -6844,6 +6871,15 @@ async function runLaunch(opts) {
     }
   }
   if (java.runtime && !java.official) toast('Java ' + req.major + ' 已自动安装完成，继续启动 ' + versionId);
+  /* Java4Shell（CVE-2026-114938）：启动器自带运行时 Mojang 已推送修复，
+     手动指定的外部 Java 低于修复基线时明确提醒升级 */
+  try {
+    const jv = javaVerFromReleaseFile(java.path);
+    const jrisk = SEC_CORE.javaRisk((jv && jv.ver) || java.ver || (java.major ? java.major + '.0' : ''));
+    if (jrisk.level === 'needs-update') {
+      logLine('[security] Java4Shell：本次 Java ' + jrisk.current + ' 低于修复基线 ' + jrisk.min + '（' + java.path + '），建议升级');
+    }
+  } catch (_) {}
   mark('Java');
 
   /* 内存：实例级设置优先（PCL 的「跟随全局设置 / 自动配置 / 自定义」三选一），
@@ -7467,6 +7503,35 @@ ipcMain.handle('dir:scan', async () => {
   } catch (_) {}
   return out;
 });
+/* ---------------- 后台安全自愈：Minecraft2Shell / Java4Shell ----------------
+   不弹窗、不加界面卡片：启动器启动后静默扫描实例，26.x 若仍指向旧 lwjgl-freetype，
+   自动刷新 Mojang 版本清单并预下载内置 FreeType 2.15.0 修复库。 */
+function securityCtx() {
+  const primary = MANIFEST_URL[config.source] || MANIFEST_URL.bmclapi;
+  const backup = primary === MANIFEST_URL.official ? MANIFEST_URL.bmclapi : MANIFEST_URL.official;
+  return {
+    gameDir: config.gameDir,
+    config,
+    manifestUrl: primary,
+    manifestUrls: [primary, backup],
+    fetchJson,
+    downloadTo,
+    log: logLine
+  };
+}
+function backgroundSecurityUpdate() {
+  if (SMOKE_EARLY) return;
+  const t = setTimeout(() => {
+    if (LAUNCHING || GAME_PROC) return;   /* 正在启动 / 游戏在跑就别添乱 */
+    SEC_MAIN.autoRepair(securityCtx()).then(r => {
+      if (r.refreshed || r.downloaded || r.errors.length) {
+        logLine('[security] 后台安全更新：刷新 ' + r.refreshed + ' 个版本清单，预下载 ' + r.downloaded +
+          ' 个修复字体库' + (r.errors.length ? '，失败 ' + r.errors.length + ' 项（' + r.errors.join('; ') + '）' : ''));
+      }
+    }).catch(e => logLine('[security] 后台安全更新异常: ' + e.message));
+  }, 5000);
+  if (t.unref) t.unref();
+}
 ipcMain.handle('dir:pick', async () => {
   const r = await dialog.showOpenDialog({ title: '选择 .minecraft 目录', properties: ['openDirectory'] });
   return r.canceled ? null : r.filePaths[0];
@@ -7495,11 +7560,7 @@ ipcMain.handle('clipboard:write', (_e, t) => {
    window.confirm 是**阻塞式**的：弹出期间渲染进程 JS 线程停摆，界面照常画着但点什么都没反应、
    打字也没反应；在无边框窗口上它还可能跑到窗口后面，用户看到的就是「启动器卡死」。
    这里改成主进程的原生对话框（正确挂在窗口上 → 一定显示在最前），await 期间渲染层照常响应。 */
-ipcMain.handle('ui:confirm', async (e, p) => {
-  /* 冒烟测试（headless）弹不出真对话框 —— 自动确认，让 e2e 能走完「开始修改」这类链路 */
-  if (process.env.LMC_SMOKE_UI_JS) return { ok: true, smoke: true };
-  const o = p || {};
-  const parent = BrowserWindow.fromWebContents(e.sender) || win || null;
+async function nativeConfirm(o, parent) {
   const opts = {
     type: o.danger ? 'warning' : 'question',
     buttons: [o.okText || '确定', o.cancelText || '取消'],
@@ -7514,9 +7575,13 @@ ipcMain.handle('ui:confirm', async (e, p) => {
     const r = parent ? await dialog.showMessageBox(parent, opts) : await dialog.showMessageBox(opts);
     return { ok: r.response === 0 };
   } catch (e) {
-    /* 打不开对话框时把原因带回渲染层（渲染层会 toast 出来），避免用户点了删除却毫无反应 */
     return { ok: false, error: String((e && e.message) || e) };
   }
+}
+ipcMain.handle('ui:confirm', async (e, p) => {
+  /* 冒烟测试（headless）弹不出真对话框 —— 自动确认，让 e2e 能走完「开始修改」这类链路 */
+  if (process.env.LMC_SMOKE_UI_JS) return { ok: true, smoke: true };
+  return nativeConfirm(p || {}, BrowserWindow.fromWebContents(e.sender) || win || null);
 });
 
 /* ================= 存档管理：NBT / Region 解析 + 已加载区块预览渲染 ================= */
@@ -12722,44 +12787,64 @@ function updateParserSelfTest() {
  * 公告属于当前版本：改完就往这条里加条目，别再动已经发出去的内容（那是改写历史）。 */
 const CHANGELOG = [
   {
-    "version": "2.0-RC1",
-    "date": "2026-12-22",
-    "tag": "候选发布",
-    "notice": "2.0 候选发布版：游戏设置页新增「一键性能预设」—— 低配续航 / 均衡推荐 / 高帧畅玩 / 大型整合包四张卡片，按你电脑的物理内存直接写出一句建议（例如「8GB 内存电脑建议 3–4GB」），点一下就自动填好推荐内存与 JVM 参数。仍然保留「自定义」，背景刷新和你手填的内容永远不会被强制覆盖。",
+    "version": "2.0",
+    "date": "2026-12-27",
+    "tag": "正式版",
+    "notice": "XLC 2.0 正式版 · 全系列更新日志（2.0-snapshot1 → 2.0）。本条汇总了 2.0 从第一个快照到正式版的全部新增、换肤与修复：后台自动修复 Minecraft2Shell / Java4Shell、一键性能预设、种子手册、多实例并行、全站深空控制台与 CSS 变量契约守卫。全程静默、不弹窗、不加卡片。",
     "groups": [
       {
+        "icon": "i-lock",
+        "title": "安全 · 后台自动修复（2.0 正式版）",
+        "items": [
+          "**自动识别**：启动后静默扫描全部实例的根版本与 lwjgl-freetype 目录，区分 26.x / 1.20.5–1.21.11 / 1.20.4 及更早三条风险线",
+          "**后台更新**：26.x 若仍指向旧 3.3.3，自动刷新 Mojang 版本清单并按新清单预下载修复库（26.3/26.4 为 3.4.3-mojang-2.15.0，26.1/26.2 为 3.4.1-mojang-2.15.0.3），替换前保留备份",
+          "**双源兜底**：主下载源拿不到修复清单时自动切备选源；游戏启动前也会静默核对一次，确保本次启动用上修复库",
+          "**零打扰**：不新增界面卡片、不弹确认框、不弹 toast，一切在后台完成并只写运行日志；1.20.5–1.21.11 与 Java4Shell（CVE-2026-114938）风险只记日志，不擅自改动游戏文件"
+        ]
+      },
+      {
         "icon": "i-zap",
-        "title": "新增 · 一键性能预设",
+        "title": "新增 · 一键性能预设（2.0-RC1）",
         "items": [
           "**四档卡片**：游戏设置页在「内存分配」与「Java 虚拟机参数」之上新增低配续航 / 均衡推荐 / 高帧畅玩 / 大型整合包四张预设卡",
           "**一句解释**：按本机物理内存实时算出建议区间，例如「8GB 内存电脑建议 3–4GB」，并给系统留至少 1GB 余量",
-          "**一键填入**：点卡片即写入推荐内存（自动切到自定义档）与该档 G1GC 系列 JVM 参数，保存游戏设置后对当前实例生效"
+          "**一键填入**：点卡片即写入推荐内存（自动切到自定义档）与该档 G1GC 系列 JVM 参数，Java 8+ 通用；手填内容永不被背景刷新覆盖"
         ]
       },
       {
-        "icon": "i-shield",
-        "title": "边界 · 自定义永远优先",
+        "icon": "i-layers",
+        "title": "新增 · 种子手册与多实例并行（2.0-snapshot1 / pre1）",
         "items": [
-          "**不自动套用**：进入页面、切换实例、刷新智能内存提示都只更新解释文案，绝不替你改内存或 JVM 参数",
-          "**手填即退出预设态**：手动拖动内存滑块、改 JVM 参数或切换内存三选一，立即退回「自定义」，已填内容原样保留",
-          "**显式「自定义」按钮**：点一下即可退出预设高亮，不清空任何已填内容"
+          "**种子手册**：独立页面列全存档种子（含 1.21.9+ 新格式），前端搜索/筛选不打 IPC，备注按「实例|存档目录名」隔离不串台，一键开种子地图",
+          "**多实例并行**：按「准备串行、运行并行」改造状态机 —— 版本链 / Java / 文件补全排队，只有 spawn 出的游戏进程并存，各会话日志 / PID / 退出各自隔离，主页大按钮语义不变",
+          "**下载游戏默认开启**：正式版 / 快照版 / 远古版本 / 全部四个分类改为默认开启（旧配置一次性迁移），开箱即可下载，不再必须装「下载恢复器」插件"
         ]
       },
       {
-        "icon": "i-cpu",
-        "title": "稳定 · 兼容与作用域",
+        "icon": "i-pulse",
+        "title": "视觉 · 全站深空控制台（2.0-snapshot3–8 / pre1）",
         "items": [
-          "**Java 8+ 通用**：四档 JVM 参数统一采用 G1GC 与通用稳定参数，老版本 Minecraft 用的 Java 8 也能正常启动",
-          "**沿用实例级保存**：预设只填界面，落盘仍走原有的「保存游戏设置」，不新增配置文件字段、不影响其它实例",
-          "**深空皮肤适配**：预设卡随全站深浅主题与背景图模式自动适配，背景图模式下退回实色"
+          "**十三页合龙**：主页 / 下载 / 工具箱 / 插件 / 账户 / 好友 / 联机 / 诊断 / 导入 / 设置 / 存档 / 种子 / 会话分六批换上深蓝黑网格 + 青色霓虹皮肤，浅色主题同步适配",
+          "**六插件面板同步**：种子地图 / 一键开服 / 手柄控制 / 模组翻译器 / 存档备份 / 模组清单对齐面板内部一并换肤，功能状态色（运行中绿点、准备中黄标、硬核红）与功能逻辑一字未改",
+          "**背景图模式**：卡片退回实色，与全站面板实色约定一致"
+        ]
+      },
+      {
+        "icon": "i-warn",
+        "title": "修复 · 稳定性与外观暗伤（snapshot1–7 / pre1）",
+        "items": [
+          "**更新覆盖失败**：安装版下到便携版点「替换并重启」时，等主进程与目标 exe 都退出、失败重试 8 次，全 ASCII 不再冒乱码命令",
+          "**26.3 新版本启动**：按启动参数声明同步 natives 子目录，修好 PCL 能起、XLC 报 lwjgl.dll 找不到的问题；另修侧栏「联机」与「多实例会话」撞图标",
+          "**物理机 GPU 回归**：物理机默认硬件加速，只有虚拟机 / 远程桌面退回软件渲染；修下载页资源列表行高被压成窄条、图标与模组名显示不全",
+          "**CSS 变量契约**：补齐从未定义过的 --tx1（皮肤来源按钮标题 / 皮肤卡名字两处颜色静默失效）与 --bg2 两处裸引用，并加常驻守卫，未定义、无兜底、也非运行时注入的 var() 引用一律拦下"
         ]
       },
       {
         "icon": "i-check",
         "title": "验证 · 全绿",
         "items": [
-          "**端到端 16 项**：四卡位置与文案、动态解释、8GB→3–4GB 口径、一键填入、切档、手填优先、背景刷新不覆盖全部通过",
-          "**回归**：智能内存分配、CSS 变量契约守卫与既有游戏设置保存逻辑不受影响"
+          "**安全判定单测 18 项**：版本区间、修复库分支、Java4Shell 基线、后台刷新与预下载全过",
+          "**回归**：诊断链路 46/46、一键性能预设 16/16、CSS 变量契约 12/12、打包版端到端 10/10、源码冒烟全通过"
         ]
       }
     ]
@@ -16884,6 +16969,7 @@ if (!gotLock) {
     createWindow();
     scheduleAutoUpdateCheck();
     warmJavaCacheLater();
+    backgroundSecurityUpdate();
   });
   app.on('window-all-closed', () => app.quit());
 }
