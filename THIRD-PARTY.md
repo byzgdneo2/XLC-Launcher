@@ -93,7 +93,27 @@ XLC 的「模组翻译器」（内置插件）与资源详情页的简介翻译�
   - **由用户自行决定是否启用**，可能随时失效；XLC 对其可用性与译文准确性不作担保。
     不希望使用该通道的用户保持默认关闭即可。
 
-## 6. 其他依赖
+## 6. BlueMap（世界 3D 地图预览）
+
+- **用途**：「世界」页（实例存档列表）点「点击后预览世界」时，用 BlueMap CLI 现场渲染该存档
+  的 3D 地图，再由 XLC 起的本地静态服务器在独立窗口里展示瓦片（范围出生点 ±384 方块，
+  存档未改动时复用上次渲染结果）。
+- **作者与来源**：Blue 及贡献者 · <https://github.com/BlueMap-Minecraft/BlueMap>
+- **许可**：MIT License（`Copyright (c) Blue` / `Copyright (c) contributors`，见上游
+  [LICENSE](https://github.com/BlueMap-Minecraft/BlueMap/blob/master/LICENSE)）。其 CLI jar
+  内自带 MIT 许可正文 `LICENSE.txt`；随包附带的 Apache Commons CLI 部分适用 Apache-2.0
+  （见 jar 内 `META-INF/NOTICE.txt` 与 `META-INF/LICENSE.txt`）。
+- **在 XLC 中的使用方式**：
+  - **不随安装包分发**。首次预览时由程序从上游 GitHub Releases（附 gh-proxy.com / ghfast.top
+    国内镜像兜底）下载**未经修改**的官方 `bluemap-5.29-cli.jar`，存放在数据目录
+    `XLC数据/bluemap/`。XLC 不对其二进制及生成的 web 前端资源做任何修改。
+  - 以 `java -jar` 独立子进程调用，XLC 只写入一份最小配置（`core.conf` / `webapp.conf` /
+    `file.conf`），并用本地 HTTP 服务把渲染出的 `web/` 目录提供给预览窗口。
+- **许可合规**：MIT 许可要求在所有副本或实质部分保留版权声明与许可正文；上游 jar 已自带
+  `LICENSE.txt`，XLC 原样下载使用，本条即为署名说明。完整声明可在程序内**设置 →
+  开源许可与致谢**中阅读。
+
+## 7. 其他依赖
 
 | 组件 | 许可 | 说明 |
 | --- | --- | --- |
