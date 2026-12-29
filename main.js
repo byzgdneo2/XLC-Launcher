@@ -211,6 +211,9 @@ try {
    → **2.0.1（第三方许可与致谢补充）**：
      THIRD-PARTY.md / 设置 →「开源许可与致谢」补齐世界 3D 预览所用 BlueMap 的独立致谢条目
      （MIT，按需下载的 5.29 CLI，不随包分发）；README 许可一节同步列名。功能与 2.0 完全一致。
+   → **2.0.2（工程化：一键测试命令与版本单一来源）**：
+     package.json 补齐 npm test / npm run smoke 等一键回归命令；index.html 去掉静态兜底里
+     遗留的「1.0」，窗口标题与侧栏提示继续从主进程 APP_VERSION 动态读取。功能与 2.0.1 一致。
   排序规则见 verParts/compareVer：版本号拆成「目标版本 + 阶段」两段比。
    早期 0 系列的预发布（Beta1.0 / Pre1 / RC1）目标版本算 0，任何正式版都盖过它们 ——
    所以 1.0 会让 RC1/Pre/Beta 用户收到更新；而带目标版本号的预发布（1.1-snapshot1）
@@ -219,7 +222,7 @@ try {
    —— 所以 1.1-pre1 比 1.1-snapshot2 新，装快照版的用户能收到这次更新。
    ⚠️ 1.0 老客户端只认「正式版形态」（带 snapshot/beta/pre/rc 的一律当 0 系列），
    要覆盖所有用户只能发这种纯版本号形态。 */
-const APP_VERSION = '2.0.1';
+const APP_VERSION = '2.0.2';
 
 /* ---------------- 诊断：启动器崩溃捕获 ---------------- */
 /* 同 logLine：自测进程的诊断记录也写到临时目录，不碰用户数据目录里的 boot.json / 崩溃记录 */
@@ -12790,35 +12793,35 @@ function updateParserSelfTest() {
  * 公告属于当前版本：改完就往这条里加条目，别再动已经发出去的内容（那是改写历史）。 */
 const CHANGELOG = [
   {
-    "version": "2.0.1",
-    "date": "2026-12-28",
+    "version": "2.0.2",
+    "date": "2026-12-29",
     "tag": "正式版",
-    "notice": "XLC 2.0.1 · 第三方许可与致谢补充版。补齐世界 3D 预览所用 BlueMap 的许可与署名说明，明确其 MIT 许可、按需下载与调用方式；2.0 正式版全部功能、后台安全自愈与界面保持不变，无需迁移数据。",
+    "notice": "XLC 2.0.2 · 工程化维护版。把已有的 LMC_SMOKE_* 自测入口整理成 npm test / npm run smoke 等一键命令，并移除界面静态兜底里过时的「1.0」字样；窗口标题与侧栏提示继续由主进程版本统一驱动。功能与 2.0.1 完全一致，无需迁移数据。",
     "groups": [
       {
-        "icon": "i-list",
-        "title": "合规 · 致谢补齐",
-        "items": [
-          "**新增 BlueMap 条目**：「设置 → 开源许可与致谢」及 THIRD-PARTY.md 补齐世界 3D 地图预览组件 BlueMap 的独立致谢小节",
-          "**许可原文核对**：标明 BlueMap 采用 MIT License（Copyright (c) Blue / contributors），并说明 jar 自带 MIT 正文与 Apache Commons CLI 的 Apache-2.0 声明",
-          "**README 同步**：许可一节同步列出 Terracotta、authlib-injector、BlueMap 等第三方组件，便于在仓库直接查阅"
-        ]
-      },
-      {
-        "icon": "i-layers",
-        "title": "说明 · 组件边界与范围",
-        "items": [
-          "**按需下载**：BlueMap 5.29 CLI 不随安装包分发，首次预览世界时从上游 GitHub Releases（含国内镜像兜底）下载未经修改的官方 jar 到 XLC数据/bluemap/",
-          "**调用方式**：以 java -jar 独立子进程渲染存档、再经本地静态服务展示瓦片，XLC 不修改其二进制与 web 前端资源",
-          "**范围不变**：2.0 正式版的后台安全自愈、一键性能预设、种子手册、多实例并行与深空控制台全部保留，不改动任何游戏文件与用户数据"
-        ]
-      },
-      {
         "icon": "i-check",
+        "title": "工程 · 一键测试",
+        "items": [
+          "**npm test**：一条命令跑快档回归（48 项界面用例 + 31 项冒烟），覆盖下载停止、整合包导入、路径白名单与更新流程",
+          "**npm run smoke**：纯 Node 冒烟三连（源码全套自测 + 安全判定单测 + CSS 变量契约），几秒出结果，改完代码即可验证",
+          "**辅助命令**：补齐 test:list / test:all / test:packaged / build:release，Windows 下直接 npm run 即可调起既有 bash 入口"
+        ]
+      },
+      {
+        "icon": "i-list",
+        "title": "界面 · 版本单一来源",
+        "items": [
+          "**静态兜底清理**：移除 index.html 标题与侧栏 logo 提示里遗留的「1.0」字样，首帧不再露出旧版本号",
+          "**动态同步**：窗口标题与侧栏提示继续从主进程 APP_VERSION 读取，发版只需改一处唯一版本来源",
+          "**致谢保留**：2.0.1 补齐的 BlueMap（MIT）许可与致谢条目、后台安全自愈与一键性能预设全部保留"
+        ]
+      },
+      {
+        "icon": "i-pulse",
         "title": "验证 · 全绿",
         "items": [
-          "**打包核对**：安装包内 THIRD-PARTY.md 已含 BlueMap 条目，致谢弹窗可正常读取显示",
-          "**回归全通过**：安全判定单测、诊断链路、一键性能预设、CSS 变量契约与打包版端到端全部通过"
+          "**命令实测**：npm run test:list、npm run smoke 全通过；打包版端到端 10/10、启动与更新公告回归全通过",
+          "**产物核对**：安装包内 THIRD-PARTY.md、APP_VERSION 与 CHANGELOG 均为 2.0.2"
         ]
       }
     ]

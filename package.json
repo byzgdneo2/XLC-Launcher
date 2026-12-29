@@ -1,18 +1,24 @@
 {
   "name": "xlc-launcher",
-  "productName": "Xero Lite Craft Launcher 2.0.1",
-  "version": "2.0.1",
+  "productName": "Xero Lite Craft Launcher 2.0.2",
+  "version": "2.0.2",
   "description": "Xero Lite Craft (XLC) - 现代化 Minecraft 启动器",
   "main": "main.js",
   "author": "Xero Lite Craft",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win"
+    "dist": "electron-builder --win",
+    "test": "bash qa/run-regression.sh quick",
+    "test:all": "bash qa/run-regression.sh",
+    "test:list": "bash qa/run-regression.sh list",
+    "smoke": "bash qa/run-regression.sh all-src-smoke security-unit css-var-contract-smoke",
+    "test:packaged": "node qa/e2e-packaged.js",
+    "build:release": "bash qa/build-release.sh"
   },
   "build": {
     "appId": "com.xlc.launcher",
-    "productName": "Xero Lite Craft Launcher 2.0.1",
+    "productName": "Xero Lite Craft Launcher 2.0.2",
     "directories": {
       "output": "dist"
     },
@@ -64,7 +70,7 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "XLC Launcher",
-      "uninstallDisplayName": "XLC Launcher 2.0.1",
+      "uninstallDisplayName": "XLC Launcher 2.0.2",
       "include": "build/installer.nsh",
       "installerLanguages": [
         "zh_CN",
@@ -72,10 +78,10 @@
       ],
       "language": "2052",
       "deleteAppDataOnUninstall": false,
-      "artifactName": "XLC-Launcher-2.0.1-Setup.exe"
+      "artifactName": "XLC-Launcher-2.0.2-Setup.exe"
     },
     "portable": {
-      "artifactName": "XLC-Launcher-2.0.1-portable.exe"
+      "artifactName": "XLC-Launcher-2.0.2-portable.exe"
     }
   },
   "devDependencies": {
