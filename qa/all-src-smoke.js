@@ -27,7 +27,12 @@ Module._load = function (request) {
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 fs.mkdirSync(path.join(ROOT, 'qa'), { recursive: true });
-const gameDir = JSON.parse(fs.readFileSync(path.join(ROOT, 'lmc.config.json'), 'utf8')).gameDir;
+/* 根 lmc.config.json 是用户本机配置，不随仓库发布；干净检出时退回临时目录占位。 */
+let gameDir = path.join(require('os').tmpdir(), 'xlc-smoke-game');
+try {
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'lmc.config.json'), 'utf8'));
+  if (cfg && cfg.gameDir) gameDir = cfg.gameDir;
+} catch (_) {}
 fs.writeFileSync(path.join(ROOT, 'qa', 'lmc.config.json'), JSON.stringify({ gameDir }));
 eval(fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8'));
 
