@@ -1,0 +1,33 @@
+{
+  "id": "QA-Repair",
+  "clientVersion": "1.20.1",
+  "type": "release",
+  "mainClass": "net.minecraft.client.main.Main",
+  "downloads": {
+    "client": {
+      "url": "http://127.0.0.1:18943/client.jar",
+      "size": 4110,
+      "sha1": "591c62efafe43303f2a37274e73c5ce9e95f9c71"
+    }
+  },
+  "libraries": [
+    {
+      "name": "com.example:qalib:1.0",
+      "downloads": {
+        "artifact": {
+          "url": "http://127.0.0.1:18943/qalib.jar",
+          "path": "com/example/qalib/1.0/qalib-1.0.jar",
+          "size": 2059,
+          "sha1": "ecd5c10b2922ec1a7c87db525c3560d55c284946"
+        }
+      }
+    }
+  ],
+  "assetIndex": {
+    "id": "qa",
+    "url": "http://127.0.0.1:18943/qa.json",
+    "size": 91,
+    "sha1": "7645ef01916ea6a6a154a48ec9be77dee913b64c"
+  },
+  "minecraftArguments": "--username ${auth_player_name}"
+}

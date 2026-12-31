@@ -1,0 +1,11 @@
+{
+  "id": "1.20.1-fixture",
+  "type": "release",
+  "mainClass": "net.minecraft.client.main.Main",
+  "libraries": [],
+  "arguments": {
+    "game": [],
+    "jvm": []
+  },
+  "releaseTime": "2024-01-01T00:00:00+00:00"
+}

@@ -1,0 +1,22 @@
+{
+  "id": "1.20.1-fabric-0.16.9",
+  "clientVersion": "1.20.1",
+  "type": "release",
+  "mainClass": "net.fabricmc.loader.impl.launch.knot.KnotClient",
+  "javaVersion": {
+    "component": "java-runtime-gamma",
+    "majorVersion": 25
+  },
+  "libraries": [
+    {
+      "name": "net.fabricmc:intermediary:1.20.1",
+      "downloads": {
+        "artifact": {
+          "url": "https://maven.fabricmc.net/net/fabricmc/intermediary/1.20.1/intermediary-1.20.1.jar",
+          "path": "net/fabricmc/intermediary/1.20.1/intermediary-1.20.1.jar"
+        }
+      }
+    }
+  ],
+  "minecraftArguments": "--username ${auth_player_name} --version ${version_name} --gameDir ${game_directory} --assetsDir ${assets_root} --assetIndex ${assets_index_name} --uuid ${auth_uuid} --accessToken ${auth_access_token}"
+}

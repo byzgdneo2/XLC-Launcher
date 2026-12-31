@@ -1,0 +1,50 @@
+[
+  {
+    "id": 2,
+    "cat": "bug",
+    "type": "bug",
+    "subcat": "boot",
+    "title": "QA 自动化发帖",
+    "body": "这是自动化测试生成的帖子。\n\n- 第一条\n- 第二条\n\n<script>window.__xss = 1;</script>",
+    "author": {
+      "nick": "QA测试号",
+      "role": "user"
+    },
+    "createdAt": 1797250553497,
+    "lastActive": 1797250553524,
+    "pinned": 0,
+    "featured": 0,
+    "replyCount": 1,
+    "likes": [],
+    "views": 1,
+    "replies": [
+      {
+        "id": 1,
+        "nick": "QA测试号",
+        "body": "自动回复一条",
+        "createdAt": 1797250553524
+      }
+    ],
+    "deletedAt": 1797250553556
+  },
+  {
+    "id": 1,
+    "cat": "notice",
+    "type": "",
+    "subcat": "",
+    "title": "欢迎来到 XLC 社区",
+    "body": "这里是玩家之间的交流区，也是反馈的入口。发帖前先在右上角搜一下，避免重复。\n\n- **问题反馈**：启动失败、崩溃、下载卡住 —— 写清复现步骤、期望结果和实际结果，越具体越容易定位。\n- **功能建议**：想要什么功能、为什么需要它，说清楚使用场景比「加个功能」有用得多。\n- **闲聊讨论**：版本、模组、服务器，随便聊。\n\n> 请不要在公开帖里放手机号、QQ、微信等联系方式；广告与人身攻击会被删除。",
+    "author": {
+      "nick": "XLC 团队",
+      "role": "admin"
+    },
+    "createdAt": 1797250553468,
+    "lastActive": 1797250553468,
+    "pinned": 1,
+    "featured": 1,
+    "replyCount": 0,
+    "likes": [],
+    "views": 1,
+    "replies": []
+  }
+]

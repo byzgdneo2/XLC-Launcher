@@ -1,0 +1,32 @@
+{
+  "id": "1.20.1",
+  "type": "release",
+  "mainClass": "net.minecraft.client.main.Main",
+  "assets": "5",
+  "downloads": {
+    "client": {
+      "url": "http://127.0.0.1:18957/client.jar",
+      "size": 9437184,
+      "sha1": "b8fa3cd778168492dc05f5c5c6f986426ab68fda"
+    }
+  },
+  "assetIndex": {
+    "id": "5",
+    "url": "http://127.0.0.1:18957/index.json",
+    "size": 14,
+    "sha1": "62ea787c1f800c091b98678b050453a5ae59d7bc"
+  },
+  "libraries": [
+    {
+      "name": "org.example:qalib:1.0",
+      "downloads": {
+        "artifact": {
+          "path": "org/example/qalib/1.0/qalib-1.0.jar",
+          "url": "http://127.0.0.1:18957/qalib.jar",
+          "size": 1024,
+          "sha1": "29da34eec8e6427ccb1d25e7f18239a7c71d6a8b"
+        }
+      }
+    }
+  ]
+}

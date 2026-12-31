@@ -1,0 +1,10 @@
+{
+  "id": "QA-Ren2",
+  "mainClass": "net.minecraft.client.main.Main",
+  "libraries": [],
+  "arguments": {
+    "jvm": [],
+    "game": []
+  },
+  "type": "release"
+}

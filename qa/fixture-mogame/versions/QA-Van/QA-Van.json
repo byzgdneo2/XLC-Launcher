@@ -1,0 +1,11 @@
+{
+  "id": "QA-Van",
+  "clientVersion": "1.20.4",
+  "mainClass": "net.minecraft.client.main.Main",
+  "libraries": [],
+  "arguments": {
+    "jvm": [],
+    "game": []
+  },
+  "type": "release"
+}

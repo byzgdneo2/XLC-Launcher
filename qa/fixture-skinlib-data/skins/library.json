@@ -1,0 +1,12 @@
+{
+  "lib_e1cc4443bad1.png": {
+    "name": "测试乙（旧版）",
+    "model": "slim",
+    "source": "local",
+    "at": 1798363062033
+  },
+  "skin_QASkin_1798363062098.png": {
+    "from": "lib_e1cc4443bad1.png",
+    "at": 1798363062109
+  }
+}

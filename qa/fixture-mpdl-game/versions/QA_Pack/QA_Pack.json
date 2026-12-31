@@ -1,0 +1,29 @@
+{
+  "id": "QA_Pack",
+  "inheritsFrom": "1.20.1",
+  "releaseTime": "2026-12-14T11:58:32.510Z",
+  "time": "2026-12-14T11:58:32.510Z",
+  "type": "release",
+  "mainClass": "net.fabricmc.loader.impl.launch.knot.KnotClient",
+  "libraries": [
+    {
+      "name": "net.fabricmc:fabric-loader:0.15.0",
+      "downloads": {
+        "artifact": {
+          "url": "http://127.0.0.1:18957/maven/net/fabricmc/fabric-loader/0.15.0/fabric-loader-0.15.0.jar",
+          "path": "net/fabricmc/fabric-loader/0.15.0/fabric-loader-0.15.0.jar"
+        }
+      }
+    },
+    {
+      "name": "net.fabricmc:intermediary:1.20.1",
+      "downloads": {
+        "artifact": {
+          "url": "http://127.0.0.1:18957/maven/net/fabricmc/intermediary/1.20.1/intermediary-1.20.1.jar",
+          "path": "net/fabricmc/intermediary/1.20.1/intermediary-1.20.1.jar"
+        }
+      }
+    }
+  ],
+  "xlcTitle": "QA Pack"
+}

@@ -1,0 +1,11 @@
+{
+  "id": "LiveUpd",
+  "clientVersion": "1.21.1",
+  "mainClass": "net.minecraft.client.main.Main",
+  "libraries": [],
+  "arguments": {
+    "jvm": [],
+    "game": []
+  },
+  "type": "release"
+}

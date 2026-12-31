@@ -1,0 +1,85 @@
+{
+  "source": "bmclapi",
+  "customSource": "",
+  "gameDir": "D:\\LMC启动器\\.minecraft",
+  "javaPath": "",
+  "mem": 4,
+  "memAuto": true,
+  "jvmArgs": "",
+  "gameArgs": "",
+  "preLaunchCmd": "",
+  "winTitle": "",
+  "winSize": {
+    "w": 0,
+    "h": 0,
+    "max": false
+  },
+  "forceIsolate": "auto",
+  "procPriority": "normal",
+  "launcherVisibility": "keep",
+  "gpuPref": false,
+  "speedLimit": 0,
+  "dlConcurrency": 32,
+  "forceChinese": true,
+  "defaultVersion": "",
+  "lastVersion": "",
+  "versionSettings": {},
+  "username": "Steve",
+  "accounts": [
+    {
+      "name": "QA",
+      "type": "offline",
+      "uuid": "00000000000000000000000000000001"
+    }
+  ],
+  "msClientId": "",
+  "activeAccount": "QA",
+  "bgMode": "default",
+  "bgColor": "",
+  "accentColor": "",
+  "bgImage": "",
+  "translatorBing": false,
+  "recent": [],
+  "friendCode": "FFT8-BBH9-XUHQ",
+  "friends": [],
+  "aiApi": {
+    "base": "",
+    "key": "",
+    "model": "gpt-4o-mini"
+  },
+  "plugins": {},
+  "features": {
+    "downloadGame": true,
+    "modpack": true
+  },
+  "backup": {
+    "auto": false,
+    "onLaunch": true,
+    "onExit": true,
+    "dir": "",
+    "keep": 10
+  },
+  "pluginPerms": {},
+  "gamepad": {
+    "enabled": true,
+    "deadzone": 0.28,
+    "speed": "normal",
+    "vibrate": true,
+    "osd": true,
+    "cursor": true,
+    "cursorSpeed": 1,
+    "hideMouse": true
+  },
+  "updateUrl": "",
+  "autoCheckUpdate": true,
+  "skipPreviewUpdate": false,
+  "ignoredVersion": "",
+  "lastUpdateCheck": 0,
+  "turboMode": false,
+  "liquidGlass": false,
+  "lgStrength": 2,
+  "seenVersion": "2.1-snapshot1",
+  "visKeepMigrated": true,
+  "featuresOnMigrated": true,
+  "downloadOnMigrated": true
+}

@@ -1,0 +1,32 @@
+{
+  "id": "QAImportPill",
+  "type": "release",
+  "mainClass": "net.minecraft.client.main.Main",
+  "assets": "5",
+  "downloads": {
+    "client": {
+      "url": "http://127.0.0.1:18943/client.jar",
+      "size": 2048,
+      "sha1": "3401284b2e0c922f1ab13d6745f49c2b249a99ef"
+    }
+  },
+  "assetIndex": {
+    "id": "5",
+    "url": "http://127.0.0.1:18943/index.json",
+    "size": 14,
+    "sha1": "62ea787c1f800c091b98678b050453a5ae59d7bc"
+  },
+  "libraries": [
+    {
+      "name": "org.example:qalib:1.0",
+      "downloads": {
+        "artifact": {
+          "path": "org/example/qalib/1.0/qalib-1.0.jar",
+          "url": "http://127.0.0.1:18943/qalib.jar",
+          "size": 1024,
+          "sha1": "29da34eec8e6427ccb1d25e7f18239a7c71d6a8b"
+        }
+      }
+    }
+  ]
+}

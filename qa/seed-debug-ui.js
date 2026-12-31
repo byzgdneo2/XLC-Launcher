@@ -1,0 +1,14 @@
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const q = (s) => document.querySelector(s);
+const R = [];
+const ok = (c, m, x) => R.push((c ? 'PASS ' : 'FAIL ') + m + (x !== undefined ? ' [' + x + ']' : ''));
+ok(!!q('#seedSearch'), 'D1 seedSearch exists', !!q('#seedSearch'));
+ok(!!q('#page-seeds'), 'D2 page-seeds exists', !!q('#page-seeds'));
+gotoPage('seeds');
+await sleep(1500);
+ok(q('#page-seeds').classList.contains('active'), 'D3 page active');
+ok(document.querySelectorAll('#seedList .save-card').length > 0, 'D4 cards', document.querySelectorAll('#seedList .save-card').length);
+ok(!!q('#seedDetail'), 'D5 seedDetail');
+ok(!!q('#seedNote'), 'D6 seedNote exists', !!q('#seedNote'));
+R.forEach(x => console.log(x));
+return { ok: true, lines: R, summary: R.filter(x=>x.startsWith('PASS')).length + '/' + R.length };
